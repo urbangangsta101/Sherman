@@ -24,7 +24,7 @@ distributed here.
 | | |
 |---|---|
 | **Windows 10/11** | [Sherman-v1.0-Windows-x86_64.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.0/Sherman-v1.0-Windows-x86_64.zip) (setup, TextureTool and readme) |
-| **Linux / SteamOS** | [Sherman-v1.0-Linux-x86.AppImage](https://github.com/urbangangsta101/Sherman/releases/download/v1.0/Sherman-v1.0-Linux-x86.AppImage) |
+| **Linux / SteamOS** | [Sherman-v1.0-Linux-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.0/Sherman-v1.0-Linux-x86.zip) (the setup, an AppImage) |
 | **Source code** | [Sherman-v1.0-source.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.0/Sherman-v1.0-source.zip) (also this repository) |
 
 All releases: [Releases](https://github.com/urbangangsta101/Sherman/releases)
@@ -67,7 +67,7 @@ The packs work only with Sherman and a copy of the game of your own.
 **Windows:** unzip, run `Sherman-v1.0-Windows-x86_64.exe`, choose your Rainbow Six folder (or the GOG
 installer) and click **Build**. Then run `Sherman.exe` in the new folder.
 
-**Linux / SteamOS** (on a Steam Deck, in Desktop Mode): make the AppImage executable, open it, and do the same. Run
+**Linux / SteamOS** (on a Steam Deck, in Desktop Mode): unzip, make the AppImage executable, open it, and do the same. Run
 `Sherman` in the new folder. On SteamOS, add it to Steam as a non-Steam game, without Proton
 (add `-missionpack` to the launch options for Eagle Watch).
 
