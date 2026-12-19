@@ -1,0 +1,28 @@
+FFmpeg 7.1 (tag n7.1, LGPL 2.1 or later), built for Sherman as 32-bit Windows DLLs.
+Source: https://ffmpeg.org (git https://github.com/FFmpeg/FFmpeg, tag n7.1); the exact source used is
+ffmpeg-n7.1-source.tar.gz in Sherman's source package. Built with MinGW-w64 (i686) and NASM on Linux:
+
+configure --target-os=mingw32 --arch=x86 --cpu=i686 --cross-prefix=i686-w64-mingw32- --enable-cross-compile \
+ --disable-everything --disable-programs --disable-doc --disable-network --disable-avdevice --disable-avfilter \
+ --disable-postproc --disable-debug --enable-shared --disable-static --enable-swscale --enable-swresample \
+ --disable-autodetect --enable-w32threads --enable-protocol=file \
+ --enable-demuxer=smacker,avi,mov,matroska,ogg,wav,mp3,aac,flac \
+ --enable-decoder=smackvid,smackaud,cinepak,indeo2,indeo3,indeo4,indeo5,msvideo1,msrle,rawvideo,adpcm_ima_wav,adpcm_ms,pcm_s16le,pcm_u8,pcm_s24le,pcm_f32le,h264,hevc,mpeg4,mpeg2video,mpeg1video,vp8,vp9,aac,mp3,opus,vorbis,flac,ac3,eac3,mp2 \
+ --enable-parser=h264,hevc,aac,mpeg4video,mpegvideo,vp8,vp9,opus,vorbis,flac,ac3,mpegaudio \
+ --extra-ldflags=-static-libgcc
+make && make install, then i686-w64-mingw32-strip *.dll. Any build of the same version with these
+libraries may replace the DLLs beside Sherman.exe.
+
+For the Linux build, the same source as 32-bit Linux libraries (third_party/ffmpeg/linux-i686),
+built with gcc -m32 and NASM:
+
+configure --target-os=linux --arch=x86 --cpu=i686 --cc="gcc -m32" --cxx="g++ -m32" --ld="gcc -m32" \
+ --enable-cross-compile --disable-everything --disable-programs --disable-doc --disable-network \
+ --disable-avdevice --disable-avfilter --disable-postproc --disable-debug --enable-shared --disable-static \
+ --enable-swscale --enable-swresample --disable-autodetect --enable-pthreads --enable-protocol=file \
+ (the same --enable-demuxer, --enable-decoder and --enable-parser lists as above) \
+ --extra-ldflags=-static-libgcc
+make && make install; then each of libavutil.so.59, libswresample.so.5, libswscale.so.8,
+libavcodec.so.61 and libavformat.so.61 copied (the file itself, not the link), given the search
+path $ORIGIN (patchelf --set-rpath '$ORIGIN') and stripped (strip --strip-unneeded). Sherman
+looks for them beside itself first, then the system's.

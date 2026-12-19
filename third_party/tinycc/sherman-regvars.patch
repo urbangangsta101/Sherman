@@ -1,0 +1,160 @@
+Sherman's change to TinyCC (applied by tools/build_tcc.sh): "register" variables.
+
+The recompiled game's C keeps the game's registers in local variables; TinyCC keeps every local
+in the function's frame, in memory, and uses only eax, ecx and edx. With this change up to three
+"register" locals of 32-bit integer or pointer type live in ebx, esi and edi instead (saved and
+restored by the function's prologue and epilogue). A register variable can only be read or
+written whole (or read narrower: movzwl/movswl, or through eax..edx for a byte); anything else
+(its address, a narrower store, a float load) stops the compile with an error, so that no wrong
+code is ever made. Recompiled code with this runs about a quarter faster.
+
+diff -ru orig/i386-gen.c tinycc-6b8bc7f/i386-gen.c
+--- a/i386-gen.c	2026-12-19 11:05:56.622371550 +0000
++++ b/i386-gen.c	2026-12-19 11:06:40.596658947 +0000
+@@ -235,12 +235,31 @@
+     gen_le32(c - 4);
+ }
+ 
++/* Sherman: register variables (tccgen.c: decl_initializer_alloc) live in ebx, esi, edi; their
++   "frame offset" is TCC_REGVAR_BASE + n. Only whole 32-bit moves reach them here (load() splits
++   narrower loads); anything else is refused, so that no wrong code is ever made */
++static const int regvar_host[3] = { 3, 6, 7 };
++static int is_regvar(int r, int c)
++{
++    return (r & VT_VALMASK) == VT_LOCAL && !(r & VT_SYM) && c >= TCC_REGVAR_BASE && c < TCC_REGVAR_BASE + 3;
++}
++
+ /* generate a modrm reference. 'op_reg' contains the additional 3
+    opcode bits */
+ static void gen_modrm(int opc, int op_r2, int r, Sym *sym, int c)
+ {
+     int op_reg = REG_VALUE(op_r2) << 3;
+ 
++    if (is_regvar(r, c)) {
++        int h = regvar_host[c - TCC_REGVAR_BASE];
++        tcc_regvar_used |= 1 << (c - TCC_REGVAR_BASE);
++        if (opc != 0x8b && opc != 0x89 && opc != 0xb70f && opc != 0xbf0f)
++            tcc_error("Sherman: a register variable used as memory (opcode %x)", opc);
++        o(opc);
++        o(0xc0 | op_reg | h);     /* mov %h, r / mov r, %h / movzwl %h16, r / movswl %h16, r */
++        return;
++    }
++
+     if ((r & VT_SYM) && (sym->type.t & VT_TLS)) {
+ #ifdef TCC_TARGET_PE
+         Sym *s2 = external_global_sym(TOK___tls_index, &int_type);
+@@ -358,6 +377,12 @@
+         } else {
+             opc = 0x8b;     /* movl */
+         }
++        if (is_regvar(fr, fc) && (opc == 0xbe0f || opc == 0xb60f)) {
++            if (r < 0 || r > 3) tcc_error("Sherman: a byte of a register variable into a register without bytes");
++            gen_modrm(0x8b, r, fr, sv->sym, fc);           /* mov %h, r */
++            o(opc); o(0xc0 | (r << 3) | r);                 /* movzbl/movsbl %rl, r */
++            return;
++        }
+         gen_modrm(opc, r, fr, sv->sym, fc);
+     } else {
+         if ((fr & VT_SYM) && (sv->sym->type.t & VT_TLS)) {
+@@ -646,9 +671,9 @@
+ }
+ 
+ #ifdef TCC_TARGET_PE
+-#define FUNC_PROLOG_SIZE (10 + !!USE_EBX)
++#define FUNC_PROLOG_SIZE (10 + !!USE_EBX + 3)
+ #else
+-#define FUNC_PROLOG_SIZE (9 + !!USE_EBX)
++#define FUNC_PROLOG_SIZE (9 + !!USE_EBX + 3)     /* Sherman: + push ebx/esi/edi (register variables) */
+ #endif
+ 
+ /* generate function prolog of type 't' */
+@@ -666,6 +691,7 @@
+     addr = 8;
+     loc = 0;
+     func_vc = 0;
++    tcc_regvar_count = 0; tcc_regvar_used = 0;
+ 
+     if (func_call >= FUNC_FASTCALL1 && func_call <= FUNC_FASTCALL3) {
+         fastcall_nb_regs = func_call - FUNC_FASTCALL1 + 1;
+@@ -753,6 +779,11 @@
+ #if USE_EBX
+     gen_modrm(0x8b, TREG_EBX, VT_LOCAL, NULL, -(v+4));
+ #endif
++    {   /* Sherman: the register variables' host registers, as the caller had them */
++        int k, at = -(v + 4 * (1 + !!USE_EBX));
++        for (k = 0; k < 3; k++)
++            if (tcc_regvar_used & (1 << k)) { gen_modrm(0x8b, regvar_host[k], VT_LOCAL, NULL, at); at -= 4; }
++    }
+ 
+     o(0xc9); /* leave */
+     if (func_ret_sub == 0) {
+@@ -781,6 +812,10 @@
+ #if USE_EBX
+     o(0x53); /* push ebx */
+ #endif
++    {   /* Sherman: push ebx/esi/edi for the register variables used (nops for the rest) */
++        int k;
++        for (k = 0; k < 3; k++) o((tcc_regvar_used & (1 << k)) ? 0x50 + regvar_host[k] : 0x90);
++    }
+     ind = saved_ind;
+ }
+ 
+diff -ru orig/tcc.h tinycc-6b8bc7f/tcc.h
+--- a/tcc.h	2026-12-19 11:05:56.623367574 +0000
++++ b/tcc.h	2026-12-19 11:06:12.872459326 +0000
+@@ -1446,6 +1446,9 @@
+ ST_DATA CType int_type, func_old_type, char_pointer_type;
+ ST_DATA SValue *vtop;
+ ST_DATA int rsym, anon_sym, ind, loc;
++/* Sherman: register variables (tccgen.c, i386-gen.c) */
++#define TCC_REGVAR_BASE 0x40000000
++ST_DATA int tcc_regvar_pending, tcc_regvar_count, tcc_regvar_used;
+ ST_DATA char debug_modes;
+ 
+ ST_DATA int nocode_wanted; /* true if no code generation wanted for an expression */
+diff -ru orig/tccgen.c tinycc-6b8bc7f/tccgen.c
+--- a/tccgen.c	2026-12-19 11:05:56.623876682 +0000
++++ b/tccgen.c	2026-12-19 11:06:12.873217574 +0000
+@@ -30,6 +30,7 @@
+    anon_sym: anonymous symbol index
+ */
+ ST_DATA int rsym, anon_sym, ind, loc;
++ST_DATA int tcc_regvar_pending, tcc_regvar_count, tcc_regvar_used;
+ 
+ ST_DATA Sym *global_stack;
+ ST_DATA Sym *local_stack;
+@@ -4790,6 +4791,8 @@
+  */
+ static int parse_btype(CType *type, AttributeDef *ad, int ignore_label)
+ {
++    int sherman_regvar_reset = (tcc_regvar_pending = 0);
++    (void)sherman_regvar_reset;
+     int t, u, bt, st, type_found, typespec_found, g, n;
+     Sym *s;
+     CType type1;
+@@ -4941,6 +4944,9 @@
+             typespec_found = 1;
+             break;
+         case TOK_REGISTER:
++            tcc_regvar_pending = 1;     /* Sherman: see decl_initializer_alloc */
++            next();
++            break;
+         case TOK_AUTO:
+         case TOK_RESTRICT1:
+         case TOK_RESTRICT2:
+@@ -8457,6 +8463,15 @@
+     if (!v && NODATA_WANTED)
+         size = 0, align = 1;
+ 
++    if ((r & VT_VALMASK) == VT_LOCAL && tcc_regvar_pending && v && !has_init && size == 4
++        && ((type->t & VT_BTYPE) == VT_INT || (type->t & VT_BTYPE) == VT_PTR) && !(type->t & (VT_ARRAY|VT_VLA))
++        && tcc_regvar_count < 3) {
++        /* Sherman: a register variable, in ebx, esi or edi (i386-gen.c: gen_modrm), never in memory */
++        addr = TCC_REGVAR_BASE + tcc_regvar_count++;
++        sym = sym_push(v, type, r, addr);
++        sym->a = ad->a;
++        return;
++    }
+     if ((r & VT_VALMASK) == VT_LOCAL) {
+         sec = NULL;
+ #ifdef CONFIG_TCC_BCHECK
