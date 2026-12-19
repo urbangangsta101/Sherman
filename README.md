@@ -19,6 +19,12 @@ widescreen, controller support and much more. The game plays exactly as it alway
 release. The setup reads the game from your copy on your computer; nothing of the game is
 distributed here.
 
+## Full disclosure
+
+Sherman was made almost entirely with AI. I don't hide that. The code, the recompiler, the
+documentation and the HD packs were produced with AI tools, under my direction and with my
+testing. If you don't like the idea of a program written with AI, Sherman may not be for you.
+
 ## Download
 
 | | |
