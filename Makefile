@@ -33,7 +33,7 @@ UNPACK_O = $(patsubst src/third_party/%.c,build/unpack/%.o,$(UNPACK_C))
 build/unpack/%.o: src/third_party/%.c
 	mkdir -p $(dir $@)
 	i686-w64-mingw32-gcc -O2 -c $< -o $@
-$(SETUP): src/setup.cpp src/setup_core.cpp src/setup_core.h src/discimage.cpp src/discimage.h src/setup_recomp.cpp src/gameimage.h src/gogsetup.cpp src/gogsetup.h build/setup_res.o $(UNPACK_O) $(RECOMP_SRC) $(RECOMP_H)
+$(SETUP): src/common.h src/setup.cpp src/setup_core.cpp src/setup_core.h src/discimage.cpp src/discimage.h src/setup_recomp.cpp src/gameimage.h src/gogsetup.cpp src/gogsetup.h build/setup_res.o $(UNPACK_O) $(RECOMP_SRC) $(RECOMP_H)
 	$(CXX) -O2 -std=c++17 -Wall -Ibuild -Isrc -DSHERMAN_VERSION='"$(VERSION)"' src/setup.cpp src/setup_core.cpp src/discimage.cpp src/setup_recomp.cpp $(RECOMP_SRC) src/gogsetup.cpp build/setup_res.o $(UNPACK_O) -o $@ -Wl,--large-address-aware -s -mwindows -static -static-libgcc -static-libstdc++ -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luuid -lmsimg32
 
 # TextureTool.exe: RSB <-> BMP converter for texture packs
@@ -135,7 +135,7 @@ build/linux/unpack/%.o: src/third_party/%.c
 build/linux/sherman_icon.png: res/sherman.ico
 	mkdir -p build/linux
 	convert 'res/sherman.ico[7]' $@
-build/linux/sherman-setup: src/setup_linux.cpp src/setup_core.cpp src/setup_core.h src/discimage.cpp src/discimage.h src/setup_recomp.cpp src/gogsetup.cpp src/gogsetup.h src/gameimage.h \
+build/linux/sherman-setup: src/common.h src/setup_linux.cpp src/setup_core.cpp src/setup_core.h src/discimage.cpp src/discimage.h src/setup_recomp.cpp src/gogsetup.cpp src/gogsetup.h src/gameimage.h \
                            build/linux/sherman_icon.png res/sherman_guy.bgra $(LSETUP_O) third_party/sdl3/linux-i686/libSDL3.a $(RECOMP_SRC) $(RECOMP_H)
 	$(LCXX) $(LCXXFLAGS) -fexceptions -Ibuild -DSHERMAN_VERSION='"$(VERSION)"' src/setup_linux.cpp src/setup_core.cpp src/discimage.cpp src/setup_recomp.cpp $(RECOMP_SRC) src/gogsetup.cpp $(LSETUP_O) \
 	    -o $@ -no-pie -static-libstdc++ -static-libgcc -Lthird_party/sdl3/linux-i686 -lSDL3 -ldl -lpthread -lm
