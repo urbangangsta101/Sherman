@@ -222,8 +222,11 @@ struct SoundBuffer : IDirectSoundBuffer {
         if (s_slog) {
             float dist = -1;
             if (if3d && p3d.mode != DS3DMODE_DISABLE) { Vec d = p3d.mode == DS3DMODE_HEADRELATIVE ? p3d.pos : Sub(p3d.pos, s_listener.pos); dist = Len(d) * s_listener.distanceFactor; }
+            char d3[96] = "";
+            if (dist >= 0) snprintf(d3, sizeof d3, ", %d cm away (3D%s: %g-%g)", (int)(dist * 100), p3d.mode == DS3DMODE_HEADRELATIVE ? ", head-relative" : "", p3d.minDist, p3d.maxDist);
+            else if (if3d) snprintf(d3, sizeof d3, " (3D off)");
             SL("#%u %s: Play%s%s at %lu, volume %ld, frequency %lu%s", id, Name(), (playFlags & DSBPLAY_LOOPING) ? " LOOPING" : "", playing ? " (already playing)" : "",
-               (unsigned long)(((DWORD)pos % (frames ? frames : 1)) * fmt.nBlockAlign), (long)volume, (unsigned long)(freq ? freq : fmt.nSamplesPerSec), dist >= 0 ? (", " + std::to_string((int)(dist * 100)) + " cm away").c_str() : "");
+               (unsigned long)(((DWORD)pos % (frames ? frames : 1)) * fmt.nBlockAlign), (long)volume, (unsigned long)(freq ? freq : fmt.nSamplesPerSec), d3);
             if ((playFlags & DSBPLAY_LOOPING) && !(playing && looping)) loopSince = plat::TickCount();
         }
         playing = true; looping = (playFlags & DSBPLAY_LOOPING) != 0;
@@ -468,7 +471,7 @@ ULONG SoundBuffer::Release() {
 }
 
 // ------------------------------------------------------------------ mixing
-// Adds every playing buffer into out (interleaved stereo float, frames at rate).
+// Adds every playing buffer into out (interleaved float in the output's channels, frames at rate).
 
 // ------------------------------------------------------------------ streams
 // Sound that Sherman itself plays (CD music, film sound) goes through the same mixer and output
@@ -481,7 +484,59 @@ struct AudioStream {
 };
 static std::vector<AudioStream*> s_streams;              // under s_mixLock
 
-static void MixStreams(float* out, int frames, int rate) {
+// the speakers being mixed for (see SpeakersFor): the front pair takes stereo sound, and 3D
+// sound is spread round the ring of speakers
+struct Speakers {
+    int nch = 2, fl = 0, fr = 1;
+    int nring = 0; int ring[8]; float ang[8];      // speakers round the listener (no LFE), by angle (degrees, right positive)
+};
+static Speakers SpeakersFor(int channels, uint32_t mask) {
+    Speakers sp; sp.nch = channels;
+    if (channels <= 2) return sp;
+    bool hasSide = (mask & 0x600) != 0, hasBack = (mask & 0x30) != 0, hasCentre = (mask & 0x4) != 0;
+    int c = 0;
+    for (int bit = 0; bit < 32 && c < channels; bit++) {
+        uint32_t m = 1u << bit;
+        if (!(mask & m)) continue;
+        float a = 999;
+        switch (m) {
+        case 0x1: sp.fl = c; a = !hasCentre && !hasSide ? -45.0f : -30.0f; break;
+        case 0x2: sp.fr = c; a = !hasCentre && !hasSide ? 45.0f : 30.0f; break;
+        case 0x4: a = 0; break;
+        case 0x10: a = hasSide ? -150.0f : !hasCentre ? -135.0f : -110.0f; break;
+        case 0x20: a = hasSide ? 150.0f : !hasCentre ? 135.0f : 110.0f; break;
+        case 0x40: a = -15.0f; break; case 0x80: a = 15.0f; break;
+        case 0x100: a = 180.0f; break;
+        case 0x200: a = hasBack ? -90.0f : -110.0f; break;
+        case 0x400: a = hasBack ? 90.0f : 110.0f; break;
+        }
+        if (a != 999 && sp.nring < 8) { sp.ring[sp.nring] = c; sp.ang[sp.nring] = a; sp.nring++; }
+        c++;
+    }
+    for (int i = 1; i < sp.nring; i++)                   // (by angle)
+        for (int j = i; j > 0 && sp.ang[j] < sp.ang[j - 1]; j--) { std::swap(sp.ang[j], sp.ang[j - 1]); std::swap(sp.ring[j], sp.ring[j - 1]); }
+    return sp;
+}
+// a direction's gains on the ring (constant power between the two speakers either side of it)
+static void RingGains(const Speakers& sp, float deg, float* g) {
+    for (int c = 0; c < sp.nch; c++) g[c] = 0;
+    if (sp.nring < 2) { g[sp.fl] = g[sp.fr] = 0.70710678f; return; }
+    while (deg < -180.0f) deg += 360.0f; while (deg > 180.0f) deg -= 360.0f;
+    for (int i = 0; i < sp.nring; i++) {
+        int j = (i + 1) % sp.nring;
+        float a = sp.ang[i], b = sp.ang[j];
+        if (j == 0) b += 360.0f;                          // (the gap behind, from the last back round to the first)
+        float d = deg; if (d < a) d += 360.0f;
+        if (d >= a && d <= b) {
+            float t = b > a ? (d - a) / (b - a) : 0.0f;
+            g[sp.ring[i]] = cosf(t * 1.57079633f); g[sp.ring[j]] = sinf(t * 1.57079633f);
+            return;
+        }
+    }
+    g[sp.fl] = g[sp.fr] = 0.70710678f;
+}
+static void MixStreams(float* out, int frames, int rate, const Speakers& sp) {
+    const int n = sp.nch, L = sp.fl, R = sp.fr;
     for (AudioStream* st : s_streams) {
         if (st->paused) continue;
         double step = (double)st->rate / rate;
@@ -491,7 +546,7 @@ static void MixStreams(float* out, int frames, int rate) {
             float t = (float)st->frac;
             float l = (a[0] + (b[0] - a[0]) * t) / 32768.0f;
             float r = st->ch > 1 ? (a[1] + (b[1] - a[1]) * t) / 32768.0f : l;
-            out[i * 2] += l * st->volume; out[i * 2 + 1] += r * st->volume;
+            out[i * n + L] += l * st->volume; out[i * n + R] += r * st->volume;
             st->frac += step;
             while (st->frac >= 1.0 && avail >= 2) { st->frac -= 1.0; st->head += st->ch; avail--; }
         }
@@ -501,15 +556,22 @@ static void MixStreams(float* out, int frames, int rate) {
 }
 struct CaptureBuffer;
 static void TickCaptures();
-static void DumpMix(const float* mix, int frames, int rate);
-static void MixBuffers(float* out, int frames, int rate);
-static void MixInto(float* out, int frames, int rate) {
-    MixBuffers(out, frames, rate);
+static void DumpMix(const float* mix, int frames, int rate, const Speakers& sp);
+static void MixBuffers(float* out, int frames, int rate, const Speakers& sp);
+static void MixInto(float* out, int frames, int rate, int channels, uint32_t mask) {
+    static int lastCh = -1; static uint32_t lastMask = 0; static Speakers sp;
+    if (channels != lastCh || mask != lastMask) {
+        lastCh = channels; lastMask = mask; sp = SpeakersFor(channels, mask);
+        if (channels > 2) Log("sound: 3D sound spread over %d speakers (channel mask 0x%x)", sp.nring, mask);
+    }
+    MixBuffers(out, frames, rate, sp);
     TickCaptures();
-    DumpMix(out, frames, rate);
+    DumpMix(out, frames, rate, sp);
 }
-static void MixBuffers(float* out, int frames, int rate) {
-    memset(out, 0, sizeof(float) * frames * 2);
+static void MixBuffers(float* out, int frames, int rate, const Speakers& sp) {
+    const int n = sp.nch, CL = sp.fl, CR = sp.fr;
+    const bool surround = n > 2;
+    memset(out, 0, sizeof(float) * frames * n);
     MixGuard g;
     const ListenerParams& L = s_listener;
     Vec right = Cross(L.top, L.front); float rl = Len(right); if (rl > 0) right = V(right.x / rl, right.y / rl, right.z / rl);
@@ -519,25 +581,42 @@ static void MixBuffers(float* out, int frames, int rate) {
         // gains: volume, pan, and for 3D buffers distance and direction
         float gain = DbToGain(b->volume) * s_masterGain;
         float gl = 1.0f, gr = 1.0f;
+        float g3[8]; bool ring = false;               // (surround: a 3D buffer's gains on each speaker)
         if (b->pan < 0) gr = DbToGain(b->pan); else if (b->pan > 0) gl = DbToGain(-b->pan);
         if ((b->flags & DSBCAPS_CTRL3D) && b->p3d.mode != DS3DMODE_DISABLE) {
             Vec rel = b->p3d.mode == DS3DMODE_HEADRELATIVE ? b->p3d.pos : Sub(b->p3d.pos, L.pos);
-            float d = Len(rel) * (L.distanceFactor > 0 ? L.distanceFactor : 1.0f);
+            // (in the game's own units, as the minimum and maximum distances are: DirectSound's
+            // distance factor says how many metres a unit is, for the Doppler effect, and leaves
+            // the roll-off alone. Rainbow Six's units are centimetres: a reload 100-750 is full
+            // within 1 m and as quiet as it gets from 7.5 m)
+            float d = Len(rel);
             float mn = b->p3d.minDist > 0 ? b->p3d.minDist : 1.0f, mx = b->p3d.maxDist > mn ? b->p3d.maxDist : mn;
             float dd = d < mn ? mn : d > mx ? mx : d;
             float att = mn / (mn + L.rolloff * (dd - mn));            // DirectSound's distance roll-off
             gain *= att;
+            // DSBCAPS_MUTE3DATMAXDISTANCE (the game makes every 3D sound so): beyond its maximum
+            // distance a sound is silent, not held at that distance's volume (it plays on, unheard)
+            if ((b->flags & 0x00020000) && d > mx) gain = 0.0f;
             float x = 0.0f, z = 1.0f;
             if (d > 1e-4f) {
                 Vec dir = rel;
                 if (b->p3d.mode != DS3DMODE_HEADRELATIVE) { x = Dot(dir, right) / Len(dir); z = Dot(dir, front) / Len(dir); }
                 else { x = dir.x / Len(dir); z = dir.z / Len(dir); }
             }
+            if (surround) {
+                // direction: round the speakers (the speakers behind are real ones: no quieter
+                // there); a sound at the listener itself between the front pair
+                if (d > 1e-4f) RingGains(sp, atan2f(x, z) * 57.2957795f, g3);
+                else { for (int c = 0; c < n; c++) g3[c] = 0; g3[CL] = g3[CR] = 0.70710678f; }
+                for (int c = 0; c < n; c++) g3[c] *= 1.41421356f * (c == CL ? gl : c == CR ? gr : 1.0f);
+                ring = true;
+            } else {
             // direction: constant-power pan, a little quieter behind the listener
             float a = (x * 0.85f + 1.0f) * 0.25f * 3.14159265f;
             gl *= cosf(a) * 1.41421356f; gr *= sinf(a) * 1.41421356f;
             if (z < 0) gain *= 1.0f + 0.25f * z;
             if (gl > 1.0f) gl = 1.0f; if (gr > 1.0f) gr = 1.0f;
+            }
         }
         if (gain <= 0.0f) {
             // silent: still advance (streams and notifications keep going)
@@ -561,7 +640,8 @@ static void MixBuffers(float* out, int frames, int rate) {
                 float vl = s0 + (s1 - s0) * (float)t, vr = vl;
                 if (ch > 1) { float u0 = sample(f0, 1), u1 = sample(f1, 1); vr = u0 + (u1 - u0) * (float)t; }
                 if ((b->flags & DSBCAPS_CTRL3D) && ch > 1) vl = vr = (vl + vr) * 0.5f;
-                out[i * 2] += vl * l; out[i * 2 + 1] += vr * r;
+                if (ring) { float v = vl * gain; for (int c = 0; c < n; c++) if (g3[c] > 0) out[i * n + c] += v * g3[c]; }
+                else { out[i * n + CL] += vl * l; out[i * n + CR] += vr * r; }
             }
             b->pos += step;
             if (b->pos >= b->frames) {
@@ -589,7 +669,7 @@ static void MixBuffers(float* out, int frames, int rate) {
             SL("playing now (%d of %d buffers):%s", n, (int)s_buffers.size(), list.c_str());
         }
     }
-    MixStreams(out, frames, rate);
+    MixStreams(out, frames, rate, sp);
 }
 
 // ------------------------------------------------------------------ output
@@ -607,7 +687,7 @@ static void RunSilent() {
     long long done = 0;
     while (!s_outStop) {
         long long due = (long long)((plat::Micros() - t0) * rate / 1000000);
-        while (done + block <= due) { MixInto(mix.data(), block, rate); done += block; }
+        while (done + block <= due) { MixInto(mix.data(), block, rate, 2, 0x3); done += block; }
         plat::SleepMs(5);
     }
 }
@@ -781,7 +861,7 @@ struct DirectSoundCapture : IDirectSoundCapture {
 static void TickCaptures() { MixGuard g; for (CaptureBuffer* c : s_captures) c->Tick(); }
 
 // [Debug] SoundDump=1: the first minute of the mix goes to sherman_mix.wav (for checking)
-static void DumpMix(const float* mix, int frames, int rate) {
+static void DumpMix(const float* mix, int frames, int rate, const Speakers& sp) {
     static int enabled = -1; static plat::File* f = nullptr; static DWORD written = 0;
     if (enabled < 0) {
         enabled = plat::IniGetInt(GameDir() + "Sherman.ini", "Debug", "SoundDump", 0);
@@ -790,8 +870,8 @@ static void DumpMix(const float* mix, int frames, int rate) {
         if (f) { uint8_t hdr[44] = {}; uint32_t w; plat::FileWrite(f, hdr, 44, w); }
     }
     if (!enabled || !f) return;
-    std::vector<int16_t> pcm(frames * 2);
-    for (int i = 0; i < frames * 2; i++) pcm[i] = (int16_t)(Clip(mix[i]) * 32767.0f);
+    std::vector<int16_t> pcm(frames * 2);                 // (the front pair)
+    for (int i = 0; i < frames; i++) { pcm[i * 2] = (int16_t)(Clip(mix[i * sp.nch + sp.fl]) * 32767.0f); pcm[i * 2 + 1] = (int16_t)(Clip(mix[i * sp.nch + sp.fr]) * 32767.0f); }
     uint32_t w; plat::FileWrite(f, pcm.data(), (uint32_t)pcm.size() * 2, w); written += w;
     if (written >= (DWORD)rate * 4 * 60) {
         struct { char riff[4]; DWORD size; char wave[4], fmt[4]; DWORD fsz; WORD tag, ch; DWORD rate, bps; WORD ba, bits; char data[4]; DWORD dsz; } h =
@@ -834,8 +914,9 @@ struct DirectSound : IDirectSound {
             b->frames = b->bytes / b->fmt.nBlockAlign;
             b->data = std::make_shared<std::vector<uint8_t>>(b->bytes, f->wBitsPerSample == 8 ? 0x80 : 0);
             b->id = ++s_bufIds;
-            if (s_slog) SL("#%u: created, %lu bytes, %lu Hz %u-bit %s%s%s", b->id, (unsigned long)b->bytes, (unsigned long)f->nSamplesPerSec, f->wBitsPerSample,
-                           f->nChannels == 1 ? "mono" : "stereo", (desc->dwFlags & DSBCAPS_CTRL3D) ? ", 3D" : "", (desc->dwFlags & 0x100 /* DSBCAPS_CTRLPOSITIONNOTIFY */) ? ", notifications" : "");
+            if (s_slog) SL("#%u: created, %lu bytes, %lu Hz %u-bit %s%s%s (flags 0x%lx)", b->id, (unsigned long)b->bytes, (unsigned long)f->nSamplesPerSec, f->wBitsPerSample,
+                           f->nChannels == 1 ? "mono" : "stereo", (desc->dwFlags & DSBCAPS_CTRL3D) ? ", 3D" : "", (desc->dwFlags & 0x100 /* DSBCAPS_CTRLPOSITIONNOTIFY */) ? ", notifications" : "",
+                           (unsigned long)desc->dwFlags);
             MixGuard g; s_buffers.push_back(b);
         }
         *out = b;

@@ -194,8 +194,13 @@ void ConfigLoad() {
     g_cfg.cdMusic        = geti("Audio", "CDMusic", g_cfg.cdMusic);
     g_cfg.musicVolume    = geti("Audio", "MusicVolume", g_cfg.musicVolume);
     if (g_cfg.musicVolume < 0) g_cfg.musicVolume = 0; if (g_cfg.musicVolume > 100) g_cfg.musicVolume = 100;
+    g_cfg.speakers       = _stricmp(plat::IniGet(ini, "Audio", "Speakers", "Surround").c_str(), "Stereo") == 0 ? 1 : 0;   // (Surround, or Stereo)
     g_cfg.skyDome        = geti("Display", "SkyDome", g_cfg.skyDome) ? 1 : 0;
     g_cfg.waterShader    = geti("Display", "WaterShader", g_cfg.waterShader) ? 1 : 0;
+    g_cfg.waterTest      = plat::IniGetInt(ini, "Debug", "WaterTest", 0);
+    if (g_cfg.waterTest) Log("water: [Debug] WaterTest=%d", g_cfg.waterTest);
+    g_cfg.pixelLighting  = std::min(std::max(geti("Display", "PixelLighting", g_cfg.pixelLighting), 0), 2);
+    if (g_cfg.pixelLighting) Log("pixel lighting: %s", g_cfg.pixelLighting == 1 ? "(light sources)" : "(all lights)");
     g_cfg.rawMouse       = geti("Input", "RawMouse", g_cfg.rawMouse) ? 1 : 0;
     g_cfg.mouseSmoothing = std::max(0, std::min(2, geti("Input", "MouseSmoothing", g_cfg.mouseSmoothing)));
     {   // DrawDistance=Original | Unlimited | metres (0 = unlimited)

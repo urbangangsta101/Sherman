@@ -308,10 +308,14 @@ uint32_t WaveHeader(bool input, void* device, void* header, uint32_t size, int o
 uint32_t WaveControl(bool input, void* device, int op);
 
 // ---- the sound device. Sherman mixes the sound itself (dsound.cpp); the device pulls the mix:
-// fill writes frames of interleaved stereo float (not yet clipped) at the device's rate.
+// fill writes frames of interleaved float (not yet clipped) at the device's rate, in the
+// device's channels: their number and their speakers (a Windows channel mask: front left 0x1,
+// front right 0x2, centre 0x4, LFE 0x8, back left 0x10, back right 0x20, side left 0x200,
+// side right 0x400, in that order). The device asks for 2 channels (stereo) unless [Audio]
+// Speakers is Surround and it has 4, 6 or 8; it is opened again when that setting changes.
 // AudioDeviceRun plays until *stop: 0 no device could be opened, 1 the device was lost (or stop),
 // 2 stopped. AudioThreadBegin/End prepare and finish the thread that runs it.
-typedef void (*AudioFill)(float* stereo, int frames, int rate);
+typedef void (*AudioFill)(float* out, int frames, int rate, int channels, uint32_t mask);
 void AudioThreadBegin();
 void AudioThreadEnd();
 int AudioDeviceRun(AudioFill fill, const std::atomic<bool>* stop);

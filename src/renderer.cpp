@@ -226,6 +226,7 @@ void Renderer::Draw(const RState& st, gpu::Topology topo, const UVert* v, UINT n
     if (st.skyDome) flags |= 64;
     if (st.skyGradient && st.vtype == 1) flags |= 128;
     if (st.water && st.vtype != 0 && st.tex) { flags |= 256; memcpy(cb.water, st.waterP, sizeof cb.water); }
+    if (st.pixelLight && st.vtype == 1) flags |= 2048;
     cb.mode[0] = st.vtype; cb.mode[1] = (int)st.texBlend; cb.mode[2] = flags; cb.mode[3] = (int)st.alphaFunc;
     cb.alpha[0] = st.alphaRef; cb.alpha[1] = st.fogStart; cb.alpha[2] = st.fogEnd; cb.alpha[3] = st.fogDensity;
     ColorToFloat(st.fogColor, cb.fogColor);
@@ -352,11 +353,12 @@ void Renderer::ClearRect(GpuTex* rt, GpuDepth* ds, const RECT* r, bool color, ui
 // (the see-through pixels take the colour of the pointer beside them: scaled up smoothly, the
 // pointer's edge then fades out in its own colour, not in the see-through colour's purple)
 void Renderer::DrawGamePointer(double ax, double ay, double sx, double sy) {
-    m_gpShown = m_gpOn && m_gpTex.tex;
+    m_gpShown = (m_gpOn || m_forceOn) && m_gpTex.tex;
     if (!m_gpShown) return;
-    RECT pd = { (LONG)floor(ax + m_gpAt.left * sx + 0.5), (LONG)floor(ay + m_gpAt.top * sy + 0.5), 0, 0 };
-    pd.right = pd.left + (LONG)((m_gpAt.right - m_gpAt.left) * sx + 0.5);
-    pd.bottom = pd.top + (LONG)((m_gpAt.bottom - m_gpAt.top) * sy + 0.5);
+    RECT at = m_gpOn ? m_gpAt : RECT{ m_forceX, m_forceY, m_forceX + m_gpTex.w, m_forceY + m_gpTex.h };
+    RECT pd = { (LONG)floor(ax + at.left * sx + 0.5), (LONG)floor(ay + at.top * sy + 0.5), 0, 0 };
+    pd.right = pd.left + (LONG)((at.right - at.left) * sx + 0.5);
+    pd.bottom = pd.top + (LONG)((at.bottom - at.top) * sy + 0.5);
     float uv[4] = { 0, 0, 1, 1 };
     DrawQuadEx(&m_gpTex, pd, uv, true);
 }
@@ -721,10 +723,12 @@ HRESULT Renderer::Present(GpuTex* src, bool vsync, GpuTex* scene, float sceneTop
         DrawGamePointer(ax, ay, s2, s2);
         m_fillActive = fill;
         m_wideScene = WideView();
+        m_missionView = true;
         if (m_goTex) DrawGoCode();
     } else {
         m_fillActive = false;
         m_wideScene = false;
+        m_missionView = false;
         if (m_videoOverlay && m_videoOverlay->tex) {
             // a film drawn by Sherman: the whole window when the game shows it full-screen,
             // otherwise its place in the game's picture. MOVIES: ORIGINAL = the whole frame in
@@ -778,6 +782,17 @@ HRESULT Renderer::Present(GpuTex* src, bool vsync, GpuTex* scene, float sceneTop
                 titleShown = want;
             }
         }
+        {   // the graphics menu (F9), at the top left
+            GpuTex* MenuGfxTexture(int k, int fps, int w, int h);
+            int k = (int)(m_swapH / 480.0f + 0.5f); if (k < 1) k = 1;
+            GpuTex* t = MenuGfxTexture(k, fps, m_swapW, m_swapH);
+            if (t && t->tex) {
+                LONG m = 4 * k;
+                RECT d = { m, m, m + t->w, m + t->h };
+                float uv[4] = { 0, 0, 1, 1 };
+                DrawQuadEx(t, d, uv, true);
+            }
+        }
         if (g_cfg.showFPS) {
             GpuTex* MenuFpsTexture(int fps, int k);
             int k = (int)(m_swapH / 480.0f + 0.5f); if (k < 1) k = 1;
@@ -805,10 +820,10 @@ HRESULT Renderer::Present(GpuTex* src, bool vsync, GpuTex* scene, float sceneTop
         static uint64_t lastShown = 0; static int reports = 0;
         uint64_t nowUs = plat::Micros();
         if (shown != 1) {
-            if (lastShown && reports < 60) {
-                double gap = (nowUs - lastShown) / 1000.0;
-                if (gap > 250) { reports++; Log("timing: no new picture for %.0f ms", gap); }
-            }
+            double gap = lastShown ? (nowUs - lastShown) / 1000.0 : 0;
+            if (lastShown && reports < 60 && gap > 250) { reports++; Log("timing: no new picture for %.0f ms", gap); }
+            extern volatile DWORD g_lastSteadyTick;
+            if (lastShown && gap <= 250) g_lastSteadyTick = plat::TickCount();   // (the load profiler: loader.cpp)
             lastShown = nowUs;
         }
     }

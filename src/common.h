@@ -4,9 +4,9 @@
 #pragma once
 // Sherman's own keyboard actions (gamepad.cpp keeps their keys): GOCODE MENU, NEXT WEAPON,
 // PREVIOUS WEAPON; a key's code is its virtual-key code, or one of these for the mouse wheel
-enum { SH_GOCODE, SH_NEXT_WEAPON, SH_PREV_WEAPON, SH_KEYS };
+enum { SH_GOCODE, SH_NEXT_WEAPON, SH_PREV_WEAPON, SH_GFXMENU, SH_KEYS };
 static const int kWheelUp = 0x1001, kWheelDown = 0x1002;
-#define SHERMAN_VERSION "1.0"
+#define SHERMAN_VERSION "1.1"
 #include "winabi.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -50,7 +50,8 @@ struct Config {
     int  resW = 0, resH = 0;   // render resolution (0 = the window's own size)
     int  cdMusic       = 1;    // play the CD soundtrack from the MUSIC folder (built in)
     int  musicVolume   = 100;  // 0-100
-    int  useMods       = 0;    // USE ALTERNATIVE ASSETS: files in mods\data (Eagle Watch: mods\mpack) before the game's own
+    int  speakers      = 0;    // 0 SURROUND: surround when the sound output has 4, 6 or 8 speakers; 1 STEREO
+    int  useMods       = 1;    // USE ALTERNATIVE ASSETS: files in mods\data (Eagle Watch: mods\mpack) before the game's own
     int  movieMode     = 1;    // films (default 1, full): 0 original, 1 full (picture fills the height), 2 stretch, 3 skip the opening films
     // DRAW DISTANCE in the menu sets both of these: ORIGINAL (default) = culling on, the mission's
     // own far plane; UNLIMITED = culling off, no far plane
@@ -64,6 +65,8 @@ struct Config {
     float mouseLookScale = 1.0f;
     int  fpuSingle     = 1;    // 1 = x87 24-bit precision during play, as Direct3D 5 set it
     int  logLevel      = 1;    // 0 = errors only, 1 = normal, 2 = verbose
+    int  waterTest     = 0;    // [Debug] WaterTest (only read): a part of WATER: SHADER left out, to find a driver's fault (d3d.cpp)
+    int  pixelLighting = 1;    // [Display] PixelLighting=1: the light sources' lights (lamps, windows) worked out for every pixel of the building; 2: all the map's lights (pixellight.cpp)
 };
 extern Config g_cfg;
 // The game draws from two threads while loading (the animated loading screen and the loader).

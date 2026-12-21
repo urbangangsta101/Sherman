@@ -169,9 +169,31 @@ static std::string ModPath(const std::string& path) {
     if (logged++ < 20) Log("mods: %s", m.c_str());
     return m;
 }
+// A folder listing the game asks for in its data folder (data\bitmap\famasg2.*): the same
+// listing in mods\data, for files the game finds by listing (a weapon mod's pictures). "" if
+// none (alternative assets off, a folder outside data, saved games, no such folder in mods).
+std::string ModFindPattern(const std::string& pattern) {
+    if (!g_cfg.useMods) return "";
+    std::string full = plat::FullPath(pattern), low = Lower(full);
+    std::string dir = Lower(GameDir());
+    std::string rel;
+    for (const char* base : { "mpack\\", "data\\" }) {
+        std::string b = dir + base;
+        if (low.compare(0, b.size(), b) == 0) { rel = full.substr(b.size()); break; }
+    }
+    if (rel.empty()) return "";
+    if (Lower(rel).compare(0, 5, "save\\") == 0) return "";
+    std::string m = GameDir() + (g_missionPack ? "mods\\mpack\\" : "mods\\data\\") + rel;
+    size_t slash = m.find_last_of('\\');
+    if (slash == std::string::npos || !plat::Exists(m.substr(0, slash))) return "";
+    return m;
+}
 // the file to read for a path the game gave
 void NoteModTexture(const std::string& modPath, const std::string& origPath);   // enhance.cpp
+void ExpNoteMap(const std::string& path);   // pixellight.cpp
 std::string ReadPath(const std::string& path) {
+    if (path.size() > 4 && _stricmp(path.c_str() + path.size() - 4, ".map") == 0)   // PIXEL LIGHTING: the map's lights (read when wanted)
+        ExpNoteMap(g_missionPack ? OverlayRead(path) : path);
     if (g_cfg.useMods) {
         std::string m = ModPath(path);
         if (!m.empty()) {

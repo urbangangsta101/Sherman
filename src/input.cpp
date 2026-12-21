@@ -158,6 +158,9 @@ static void HoldPointer(bool looking) {
     if (ok && n < 40) { n++; Log("mouse: pointer %s", want ? "held (mouse-look)" : "released"); }
 }
 
+// the pointer let go (gamepad.cpp: a dialog over the mission the game gives no pointer)
+void InputReleasePointer() { if (s_held) HoldPointer(false); }
+
 // the GOCODE MENU's pointer while the game waits (gamepad.cpp): the mouse's movement since the
 // last look, and the real pointer kept in the middle of the window
 void InputGoCodePoll() {
@@ -171,11 +174,14 @@ void InputGoCodePoll() {
     if ((real.x != c.x || real.y != c.y) && plat::WindowForeground() == g_hwnd) { Real_SetCursorPos(c.x, c.y); s_lastReal = c; }
 }
 static void GivePointer(double x, double y, int& gx, int& gy);
+bool PadSoloDialog();
+static int s_centreX = -1, s_centreY = -1;     // where the game last put the pointer back to (mouse-look)
 static BOOL WINAPI Hook_GetCursorPos(LPPOINT p) {
     if (!p) return FALSE;
     POINT real;
     if (!Real_GetCursorPos(&real)) return FALSE;
     if (!g_hwnd) { *p = real; return TRUE; }
+    if (PadSoloDialog() && s_centreX >= 0) { p->x = s_centreX; p->y = s_centreY; return TRUE; }   // (the view stays still behind it: gamepad.cpp)
     UpdateVirtual(real);
     p->x = (LONG)floor(s_vx + 0.5);
     p->y = (LONG)floor(s_vy + 0.5);
@@ -184,11 +190,11 @@ static BOOL WINAPI Hook_GetCursorPos(LPPOINT p) {
     return TRUE;
 }
 
-static int s_centreX = -1, s_centreY = -1;     // where the game last put the pointer back to (mouse-look)
 bool MenuRemapOwnCapture();
 static BOOL WINAPI Hook_SetCursorPos(int x, int y) {
     if (!g_hwnd) return Real_SetCursorPos(x, y);
     if (MenuRemapOwnCapture()) return TRUE;      // (a row of Sherman's waits for a key: the pointer stays where it is)
+    if (PadSoloDialog()) return TRUE;            // (a dialog over the mission the game keeps looking behind: the pointer is the player's, gamepad.cpp)
     s_lastSetTick = plat::TickCount();
     if (g_cfg.logLevel >= 2) { static int n = 0; if (n++ < 200) Log("mouse: game SetCursorPos %d,%d (from %p)", x, y, __builtin_return_address(0)); }
     if (x != s_centreX || y != s_centreY) { s_centreX = x; s_centreY = y; LogOnce("lookcentre", "mouse-look: the game centres the pointer at %d,%d", x, y); }
@@ -426,8 +432,48 @@ static bool PlanningKeys(UINT msg, WPARAM wp, LPARAM lp) {
     return true;
 }
 void PadNoteClick();
+bool GfxMenuKey(int vk, bool down, bool repeat, bool mouse); bool GfxMenuOpen();   // menu.cpp: the graphics menu (F9)
+static bool s_gfxAteKey = false;               // a key the graphics menu took: its WM_CHAR is the menu's too
+static bool s_gfxDown[256] = {};               // keys the graphics menu took going down: their release is its too
 static LRESULT CALLBACK GameWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     NoteInputMessage(msg, lp);
+    // the graphics menu (F9, or its key set on REMAP CONTROLS): its key, and every key pressed
+    // while it is open (a key let go goes to the game as ever, so that nothing held when it
+    // opened stays held)
+    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYUP) {
+        bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+        bool open = GfxMenuOpen();
+        int PadShKey(int i);
+        int vk = (int)wp & 0xff;
+        bool took = GfxMenuKey(vk, down, down && (lp & 0x40000000), false);
+        if (down && took) {
+            s_gfxAteKey = true;                    // (and the character it makes, which comes after: Esc closing the menu is not the game's Esc)
+            s_gfxDown[vk] = true;                  // (and its release: the game opens its pause menu as Esc is let go)
+            return 0;
+        }
+        if (!down && (s_gfxDown[vk] || (took && (vk == PadShKey(SH_GFXMENU) || !open)))) { s_gfxDown[vk] = false; return 0; }
+        if (down) { s_gfxAteKey = false; s_gfxDown[vk] = false; }
+    }
+    if ((msg == WM_CHAR || msg == WM_SYSCHAR) && s_gfxAteKey) { s_gfxAteKey = false; return 0; }
+    {   // (its key a mouse button)
+        int vk = 0; bool down = false;
+        switch (msg) {
+        case WM_MBUTTONDOWN: case WM_MBUTTONUP: vk = VK_MBUTTON; down = msg == WM_MBUTTONDOWN; break;
+        case WM_XBUTTONDOWN: case WM_XBUTTONUP: vk = HIWORD(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2; down = msg == WM_XBUTTONDOWN; break;
+        case WM_RBUTTONDOWN: case WM_RBUTTONUP: vk = VK_RBUTTON; down = msg == WM_RBUTTONDOWN; break;
+        case WM_LBUTTONDOWN: case WM_LBUTTONUP: vk = VK_LBUTTON; down = msg == WM_LBUTTONDOWN; break;
+        }
+        if (vk && GfxMenuKey(vk, down, false, true)) return 0;
+    }
+    if ((msg == WM_CHAR || msg == WM_SYSCHAR) && GfxMenuOpen()) return 0;
+    if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP) {
+        // a click on the one button of a dialog the game gives no mouse (gamepad.cpp): Enter
+        bool PadSoloDialogButton(double gx, double gy);
+        static bool soloDown = false;
+        double gx, gy; InputPointer(gx, gy);
+        if (msg == WM_LBUTTONDOWN && PadSoloDialogButton(gx, gy)) { soloDown = true; InputKey(VK_RETURN, true); return 0; }
+        if (msg == WM_LBUTTONUP && soloDown) { soloDown = false; InputKey(VK_RETURN, false); return 0; }
+    }
     if (msg == WM_LBUTTONDOWN) PadNoteClick();     // (a text box pressed: the Steam Deck's keyboard again)
     if (msg == WM_KEYDOWN && wp == VK_RETURN) { void PadNoteEnter(); PadNoteEnter(); }
     // The pointer held for mouse-look is let go as soon as the game stops looking, even when it
@@ -435,7 +481,7 @@ static LRESULT CALLBACK GameWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     // prompt) and menus follow the mouse's messages instead, and a pointer still held would
     // stay where it was.
     if (s_held && (msg == WM_MOUSEMOVE || msg == WM_INPUT || msg == WM_TIMER || (msg >= WM_LBUTTONDOWN && msg <= WM_MBUTTONDBLCLK)) &&
-        !GoCodeMenuOpen() && !(MouseLookActive() && g_cfg.mouseLookRaw))
+        !GoCodeMenuOpen() && (!(MouseLookActive() && g_cfg.mouseLookRaw) || PadSoloDialog()))
         HoldPointer(false);
     if (PlanningKeys(msg, wp, lp)) return 0;
     if (GoCodeMenuOpen()) {

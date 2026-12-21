@@ -271,6 +271,7 @@ static void CrashLogger(const plat::CrashInfo& c) {
 // Hang reporter (Sherman.ini [Debug] HangReport=1): if the game stops showing new frames for 60 seconds, log where its main
 // thread is, so a freeze can be traced without a debugger.
 volatile DWORD g_lastPresentTick = 0;
+volatile DWORD g_lastSteadyTick = 0;       // the last picture that came soon after the one before (renderer.cpp)
 static int s_profileGap = 1500;
 static void* s_mainThread = nullptr;
 // Threads the game starts itself, so the load profiler can look at them as well.
@@ -312,8 +313,14 @@ static uint32_t Watchdog(void*) {
     static uint32_t eips[40]; static int words[40];
     for (;;) {
         plat::SleepMs(500);
-        DWORD last = g_lastPresentTick;
+        // (a stall: no picture for the gap, or pictures only now and then, as while the game
+        // loads and only its half-second timer redraws: g_lastSteadyTick is the last picture that
+        // came within a quarter of a second of the one before)
+        extern volatile DWORD g_lastSteadyTick;
+        DWORD last = g_lastSteadyTick;
         if (!last || plat::TickCount() - last < (DWORD)s_profileGap) continue;
+        static int reports = 0;
+        if (++reports > 40) continue;                     // (a window left minimised: not the whole log)
         int samples = 0;
         static int tids[40];
         for (int i = 0; i < 40; i++) {
@@ -333,16 +340,22 @@ static uint32_t Watchdog(void*) {
             std::string base = sl == std::string::npos ? mname : mname.substr(sl + 1);
             n += snprintf(b + n, sizeof b - n, "%s+%lx", base.c_str(), (unsigned long)(mbase ? eip - mbase : eip));
             bool own = eip >= 0x956000 && eip < 0x99b000; int found = 0;
-            for (int k = 0; k < words[i] && found < 3; k++) {
+            // (the game's functions: in its recompiled code, the function and those on the stack)
+            uint32_t RecompGuestOf(uint32_t host, uint32_t* off);
+            uint32_t goff = 0, gfn = RecompGuestOf(eip, &goff);
+            if (gfn) { n += snprintf(b + n, sizeof b - n, " in %08lx", (unsigned long)gfn); found++; }
+            for (int k = 0; k < words[i] && found < 4; k++) {
                 uint32_t v = stackCopy[i][k];
                 if (!own && v >= 0x956000 && v < 0x99b000) { n += snprintf(b + n, sizeof b - n, " <sherman:%08lx", (unsigned long)v); own = true; }
-                if (v >= 0x401000 && v < 0x841000) { n += snprintf(b + n, sizeof b - n, " <%08lx", (unsigned long)v); found++; }
+                if (v >= 0x401000 && v < 0x841000) { n += snprintf(b + n, sizeof b - n, " <%08lx", (unsigned long)v); found++; continue; }
+                uint32_t o2 = 0, g2 = RecompGuestOf(v, &o2);
+                if (g2 && g2 != gfn) { n += snprintf(b + n, sizeof b - n, " <%08lx", (unsigned long)g2); found++; gfn = g2; }
             }
             hist[b]++;
         }
         std::string out;
         for (auto& h : hist) { char b[240]; snprintf(b, sizeof b, "\n    %3d %s", h.second, h.first.c_str()); out += b; }
-        Log("profile (no frame for %lu ms):%s", plat::TickCount() - last, out.c_str());
+        Log("profile (no steady pictures for %lu ms):%s", plat::TickCount() - last, out.c_str());
     }
     return 0;
 }
@@ -420,6 +433,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdLine, int) {
     void InstallConstantsHooks();
     InstallConstantsHooks();
     void InstallScreenshotHook(); InstallScreenshotHook();
+    void InstallTexAnimHook(); InstallTexAnimHook();
+    void InstallMultiplayerFixes(); InstallMultiplayerFixes();
     } else Log("game hooks: none ([Debug] GameHooks=0)");
 
     // Stage 3 test builds (make linux-recomp): the recompiled game in place of the original

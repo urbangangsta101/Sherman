@@ -14,7 +14,7 @@ inline const GameAddrs* RcGameByStamp(uint32_t stamp) {
 inline rc::GenOptions RcOptionsFor(const GameAddrs& g) {
     rc::GenOptions o;
     for (uint32_t a : { g.projFn, g.setAspectFn, g.projMatrixFn, g.screenRayFn, g.vpPlanesFn, g.portalRectFn,
-                        g.keyDefaultsFn, g.skyDrawFn, g.keyDownFn, g.keyUpFn, g.remapEventFn, g.screenshotFn })
+                        g.keyDefaultsFn, g.skyDrawFn, g.keyDownFn, g.keyUpFn, g.remapEventFn, g.screenshotFn, g.texAnimFn, g.healthMsgFn })
         o.hooked.insert(a);
     for (uint32_t a : { g.loadConstantsCallStart, g.loadConstantsCallCheat, g.nameDotCall1, g.nameDotCall2, g.messageDrawCall })
         o.redirect.insert(a);

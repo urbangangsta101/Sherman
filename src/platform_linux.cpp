@@ -21,6 +21,8 @@
 #include <fcntl.h>
 #include <fnmatch.h>
 #include <link.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -740,8 +742,13 @@ static BlockHead* HeadOf(Heap* h, const void* p) {
     BlockHead* b = (BlockHead*)p - 1;
     return b->heap == h ? b : nullptr;
 }
+// Blocks always come zeroed (and the part a block grows by): the game reads some of its own blocks
+// before writing them (Angel Wire's sea: the texture animation's speeds), and Windows' heaps,
+// handing out fresh memory, give it zeros there; this C library's heap hands back blocks still
+// holding what was in them before (on Angel Wire, a speed of 10^13 and a NaN: the sea drawn black)
 void* HeapAllocate(Heap* h, size_t n, bool zero) {
-    BlockHead* b = (BlockHead*)(zero ? calloc(1, sizeof(BlockHead) + n) : malloc(sizeof(BlockHead) + n));
+    (void)zero;
+    BlockHead* b = (BlockHead*)calloc(1, sizeof(BlockHead) + n);
     if (!b) { SetErr(ERROR_NOT_ENOUGH_MEMORY); return nullptr; }
     b->heap = h; b->size = (uint32_t)n; b->prev = nullptr;
     pthread_mutex_lock(&h->mx);
@@ -756,7 +763,7 @@ void* HeapResize(Heap* h, void* p, size_t n, bool zero, bool inPlaceOnly) {
     size_t old = b->size;
     if (inPlaceOnly) {
         bool fits = n + sizeof(BlockHead) <= malloc_usable_size(b);
-        if (fits) { if (zero && n > old) memset((char*)p + old, 0, n - old); b->size = (uint32_t)n; }
+        if (fits) { if (n > old) memset((char*)p + old, 0, n - old); b->size = (uint32_t)n; }
         pthread_mutex_unlock(&h->mx);
         if (!fits) SetErr(ERROR_NOT_ENOUGH_MEMORY);
         return fits ? p : nullptr;
@@ -767,7 +774,7 @@ void* HeapResize(Heap* h, void* p, size_t n, bool zero, bool inPlaceOnly) {
     if (prev) prev->next = nb; else h->first = nb;
     if (next) next->prev = nb;
     nb->size = (uint32_t)n;
-    if (zero && n > old) memset((char*)(nb + 1) + old, 0, n - old);
+    if (n > old) memset((char*)(nb + 1) + old, 0, n - old);
     pthread_mutex_unlock(&h->mx);
     return nb + 1;
 }
@@ -1430,19 +1437,30 @@ int AudioDeviceRun(AudioFill fill, const std::atomic<bool>* stop) {
     if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) { Log("sound: SDL audio could not start: %s", SDL_GetError()); return 0; }
     SDL_AudioSpec want = { SDL_AUDIO_F32, 2, 48000 };
     SDL_AudioSpec dev; int devFrames = 0;
-    if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &dev, &devFrames) && dev.freq > 0) want.freq = dev.freq;
+    bool haveDev = SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &dev, &devFrames);
+    if (haveDev && dev.freq > 0) want.freq = dev.freq;
+    // surround ([Audio] Speakers=Surround, an output of 4, 6 or 8 channels or more): the mix in SDL's
+    // layout for that many (4: FL FR BL BR; 6: FL FR FC LFE BL BR; 8: FL FR FC LFE BL BR SL SR)
+    const int speakersSetting = g_cfg.speakers;
+    int devCh = haveDev ? dev.channels : 2;
+    if (speakersSetting == 0) want.channels = devCh >= 8 ? 8 : devCh >= 6 ? 6 : devCh >= 4 ? 4 : 2;
+    const uint32_t mask = want.channels == 4 ? 0x33 : want.channels == 6 ? 0x3F : want.channels == 8 ? 0x63F : 0x3;
     SDL_AudioStream* s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, nullptr, nullptr);
     if (!s) { Log("sound: no output device: %s", SDL_GetError()); return 0; }
-    Log("sound: Sherman's mixer -> SDL3 (%s), %d Hz stereo", SDL_GetCurrentAudioDriver(), want.freq);
+    Log("sound: Sherman's mixer -> SDL3 (%s), %d Hz, %s", SDL_GetCurrentAudioDriver(), want.freq,
+        want.channels > 2 ? (want.channels == 4 ? "4 speakers (surround)" : want.channels == 6 ? "5.1 (surround)" : "7.1 (surround)")
+        : devCh > 2 ? "stereo ([Audio] Speakers=Stereo)" : "stereo");
     SDL_ResumeAudioStreamDevice(s);
+    const int nch = want.channels;
     const int block = want.freq / 100;                 // 10 ms a block, kept 30 ms ahead
-    const int ahead = block * 3 * 2 * (int)sizeof(float);
-    std::vector<float> mix((size_t)block * 2);
+    const int ahead = block * 3 * nch * (int)sizeof(float);
+    std::vector<float> mix((size_t)block * nch);
     while (!*stop) {
+        if (g_cfg.speakers != speakersSetting) { Log("sound: SPEAKERS changed: the output opened again"); SDL_DestroyAudioStream(s); return 1; }
         int queued = SDL_GetAudioStreamQueued(s);
         if (queued < 0) { Log("sound: output device lost"); SDL_DestroyAudioStream(s); return 1; }
         if (queued >= ahead) { SleepMs(2); continue; }
-        fill(mix.data(), block, want.freq);
+        fill(mix.data(), block, want.freq, nch, mask);
         for (float& v : mix) v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
         SDL_PutAudioStreamData(s, mix.data(), (int)(mix.size() * sizeof(float)));
     }
@@ -1482,17 +1500,49 @@ int NetStartup(uint16_t v, void* d) {
 int NetCleanup() { s_netStarted = false; return 0; }
 int NetLastError() { return t_netError; }
 uintptr_t NetSocket(int f, int t, int p) { int s = socket(f, t | SOCK_CLOEXEC, p); if (s < 0) { t_netError = NetErr(errno); return (uintptr_t)~0u; } return (uintptr_t)s; }
-int NetClose(uintptr_t s) { return NetResult(close((int)s)); }
-int NetBind(uintptr_t s, const void* a, int l) { return NetResult(bind((int)s, (const sockaddr*)a, (socklen_t)l)); }
+// A UDP socket bound to one of this computer's addresses (the game binds its game sockets to
+// its own address: NetHostByName) receives broadcasts on Windows, not on Linux; a host's
+// announcements to everyone on the network (its game in the Multiplayer screen's list) were
+// missed. So such a socket is bound to any address, at the same port, and still says it is at
+// the one the game gave (NetSockName).
+static std::mutex s_udpMx;
+static std::map<int, uint32_t> s_udpAt;               // socket -> the address the game bound it to
+int NetClose(uintptr_t s) { { std::lock_guard<std::mutex> l(s_udpMx); s_udpAt.erase((int)s); } return NetResult(close((int)s)); }
+int NetBind(uintptr_t s, const void* a, int l) {
+    if (a && l >= (int)sizeof(sockaddr_in) && ((const sockaddr_in*)a)->sin_family == AF_INET) {
+        sockaddr_in in = *(const sockaddr_in*)a;
+        uint32_t host = ntohl(in.sin_addr.s_addr);
+        int type = 0; socklen_t tl = sizeof type;
+        if (host != INADDR_ANY && (host >> 24) != 127 && host != INADDR_BROADCAST &&
+            getsockopt((int)s, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type == SOCK_DGRAM) {
+            uint32_t wanted = in.sin_addr.s_addr;
+            in.sin_addr.s_addr = htonl(INADDR_ANY);
+            int r = bind((int)s, (const sockaddr*)&in, sizeof in);
+            if (r == 0) { std::lock_guard<std::mutex> g(s_udpMx); s_udpAt[(int)s] = wanted; return 0; }
+            // (fall back to the address as given)
+        }
+    }
+    return NetResult(bind((int)s, (const sockaddr*)a, (socklen_t)l));
+}
 int NetListen(uintptr_t s, int b) { return NetResult(listen((int)s, b)); }
 uintptr_t NetAccept(uintptr_t s, void* a, int* l) {
     socklen_t sl = l ? (socklen_t)*l : 0;
-    int r = accept((int)s, (sockaddr*)a, l ? &sl : nullptr);
+    // (Winsock: the new socket is non-blocking if the listening one is, as the game expects;
+    // Linux's accept doesn't carry that over, and a blocking one would stop the game in recv)
+    int fl = fcntl((int)s, F_GETFL);
+    int r = accept4((int)s, (sockaddr*)a, l ? &sl : nullptr, SOCK_CLOEXEC | (fl >= 0 && (fl & O_NONBLOCK) ? SOCK_NONBLOCK : 0));
     if (r < 0) { t_netError = NetErr(errno); return (uintptr_t)~0u; }
     if (l) *l = (int)sl;
     return (uintptr_t)r;
 }
-int NetConnect(uintptr_t s, const void* a, int l) { return NetResult(connect((int)s, (const sockaddr*)a, (socklen_t)l)); }
+// (a connection that is under way on a non-blocking socket: Linux says EINPROGRESS, Winsock
+// WSAEWOULDBLOCK, the only one the game takes as "under way"; Winsock's own WSAEINPROGRESS is
+// something else, which the game takes as a failure)
+int NetConnect(uintptr_t s, const void* a, int l) {
+    int r = connect((int)s, (const sockaddr*)a, (socklen_t)l);
+    if (r < 0) t_netError = errno == EINPROGRESS ? 10035 : NetErr(errno);
+    return r;
+}
 int NetSend(uintptr_t s, const char* b, int l, int f) { return NetResult((int)send((int)s, b, (size_t)l, (f & 3) | MSG_NOSIGNAL)); }
 int NetRecv(uintptr_t s, char* b, int l, int f) { return NetResult((int)recv((int)s, b, (size_t)l, f & 3)); }
 int NetSendTo(uintptr_t s, const char* b, int l, int f, const void* to, int tl) { return NetResult((int)sendto((int)s, b, (size_t)l, (f & 3) | MSG_NOSIGNAL, (const sockaddr*)to, (socklen_t)tl)); }
@@ -1531,7 +1581,15 @@ int NetIoctl(uintptr_t s, long c, unsigned long* a) {
     t_netError = 10045; return -1;
 }
 int NetPeerName(uintptr_t s, void* a, int* l) { socklen_t sl = (socklen_t)*l; int r = NetResult(getpeername((int)s, (sockaddr*)a, &sl)); *l = (int)sl; return r; }
-int NetSockName(uintptr_t s, void* a, int* l) { socklen_t sl = (socklen_t)*l; int r = NetResult(getsockname((int)s, (sockaddr*)a, &sl)); *l = (int)sl; return r; }
+int NetSockName(uintptr_t s, void* a, int* l) {
+    socklen_t sl = (socklen_t)*l; int r = NetResult(getsockname((int)s, (sockaddr*)a, &sl)); *l = (int)sl;
+    if (r == 0 && sl >= sizeof(sockaddr_in) && ((sockaddr_in*)a)->sin_addr.s_addr == htonl(INADDR_ANY)) {
+        std::lock_guard<std::mutex> g(s_udpMx);
+        auto it = s_udpAt.find((int)s);
+        if (it != s_udpAt.end()) ((sockaddr_in*)a)->sin_addr.s_addr = it->second;
+    }
+    return r;
+}
 int NetHostName(char* n, int l) { return NetResult(gethostname(n, (size_t)l)); }
 // Winsock's hostent has 16-bit type and length fields: copied into one of those, per thread
 struct WinHostent { char* name; char** aliases; int16_t type, length; char** addrs; };
@@ -1546,7 +1604,49 @@ static void* WinHost(hostent* h) {
     w.name = name; w.aliases = none; w.type = (int16_t)h->h_addrtype; w.length = (int16_t)h->h_length; w.addrs = list;
     return &w;
 }
-void* NetHostByName(const char* n) { return WinHost(gethostbyname(n)); }
+// This computer's own name: Windows gives the addresses of its network connections (the game
+// binds its server and its game sockets to the first of them), Linux usually 127.0.0.1 or
+// 127.0.1.1 (/etc/hosts), which no other computer can reach. So for that name Sherman gives the
+// IPv4 addresses of the connections that are up, the one with the default route first, and
+// 127.0.0.1 only if there is none.
+static void* OwnHost(const char* n) {
+    static thread_local hostent h; static thread_local char name[256]; static thread_local char addrs[16][4]; static thread_local char* list[17];
+    char defIf[IFNAMSIZ] = "";
+    if (FILE* f = fopen("/proc/net/route", "r")) {     // the default route's connection
+        char line[256], ifn[64]; unsigned long dest, gw, flags;
+        while (fgets(line, sizeof line, f))
+            if (sscanf(line, "%63s %lx %lx %lx", ifn, &dest, &gw, &flags) == 4 && dest == 0 && (flags & 1)) { snprintf(defIf, sizeof defIf, "%.15s", ifn); break; }
+        fclose(f);
+    }
+    int count = 0;
+    ifaddrs* ifs = nullptr;
+    if (getifaddrs(&ifs) == 0) {
+        for (int pass = 0; pass < 2; pass++)
+            for (ifaddrs* i = ifs; i && count < 16; i = i->ifa_next) {
+                if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || !(i->ifa_flags & IFF_UP) || (i->ifa_flags & IFF_LOOPBACK)) continue;
+                if ((pass == 0) != (defIf[0] && !strcmp(i->ifa_name, defIf))) continue;
+                memcpy(addrs[count], &((sockaddr_in*)i->ifa_addr)->sin_addr, 4); list[count] = addrs[count]; count++;
+            }
+        freeifaddrs(ifs);
+    }
+    if (count == 0) { uint32_t lo = htonl(INADDR_LOOPBACK); memcpy(addrs[0], &lo, 4); list[0] = addrs[0]; count = 1; }
+    list[count] = nullptr;
+    snprintf(name, sizeof name, "%s", n);
+    h.h_name = name; h.h_aliases = nullptr; h.h_addrtype = AF_INET; h.h_length = 4; h.h_addr_list = list;
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        char t[16 * 20] = ""; size_t o = 0;
+        for (int k = 0; k < count && o < sizeof t; k++) { const uint8_t* b = (const uint8_t*)addrs[k]; o += (size_t)snprintf(t + o, sizeof t - o, "%s%u.%u.%u.%u", k ? ", " : "", b[0], b[1], b[2], b[3]); }
+        Log("network: this computer's addresses (for its name \"%s\"): %s", n, t);
+    }
+    return &h;
+}
+void* NetHostByName(const char* n) {
+    char own[256] = "";
+    if (n && gethostname(own, sizeof own) == 0 && own[0] && !strcasecmp(n, own)) return WinHost((hostent*)OwnHost(n));
+    return WinHost(gethostbyname(n));
+}
 void* NetHostByAddr(const char* a, int l, int t) { return WinHost(gethostbyaddr(a, (socklen_t)l, t)); }
 uint32_t NetParseAddress(const char* t) { return inet_addr(t); }
 char* NetAddressText(uint32_t a) { in_addr ia; ia.s_addr = a; return inet_ntoa(ia); }

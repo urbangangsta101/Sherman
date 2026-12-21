@@ -11,7 +11,7 @@
 struct SetupOptions {
     std::string src, dst;            // the Rainbow Six folder (or the GOG installer), where Sherman goes
     std::string defaultDst;          // the suggested destination (made if missing; any other must exist)
-    std::string ewDir;               // the Eagle Watch CD (or a copy); empty: installed in the Rainbow Six folder
+    std::string ewDir;               // the Eagle Watch CD (or a copy, or its disc image); empty: installed in the Rainbow Six folder
     std::string language;            // english, french or german ("" = from the Rainbow Six folder)
     bool migrate = false, plans = false, ew = false, ewSaves = false, ewPlans = false;
     bool quiet = false;              // no window (a destination of the user's own may then be made)
@@ -50,6 +50,11 @@ bool SetupRecompile(const std::string& dst, const std::vector<uint8_t>& exe, con
 extern const char* const kSetupLanguages[3];
 bool SetupEagleWatchInstalledIn(const std::string& r6);
 bool SetupEagleWatchMedia(const std::string& dir);
+bool SetupEagleWatchImage(const std::string& path);   // a disc image of the Eagle Watch CD (.cue, .bin, .iso)
+// the Rainbow Six box: 0 nothing usable, 1 a folder with a usable v1.04 RainbowSix.exe, 2 the GOG installer,
+// 3 a folder whose RainbowSix.exe cannot be used (why: the reason)
+int SetupRainbowSixKind(const std::string& path, std::string* why = nullptr);
+void SetupRainbowSixLanguages(const std::string& path, bool have[3]);   // the languages it has text in
 std::string SetupDetectLanguage(const std::string& r6);
 std::string SetupDetectEwLanguage(const std::string& r6, int* languagesPresent = nullptr);
 bool SetupHasCampaigns(const std::string& data, const char* ext);
@@ -66,6 +71,7 @@ bool MakeDirs(const std::string& p);
 bool ReadAll(const std::string& p, std::vector<uint8_t>& out);
 bool WriteAll(const std::string& p, const void* data, size_t n);
 bool Copy(const std::string& from, const std::string& to);
+bool DateAfter(const std::string& file, const std::string& other);   // file older than other: dated 2 s after it (true if changed)
 bool Remove(const std::string& p);
 bool Rename(const std::string& from, const std::string& to);
 std::string ActualName(const std::string& p);   // the name of p's last part as the folder spells it ("" if missing)

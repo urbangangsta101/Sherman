@@ -28,6 +28,11 @@ struct GameAddrs {
     uint32_t messageDrawCall;                // the in-game message list's call that draws one line (green text, top left)
     uint32_t screenshotFn;                   // F2: saves ShermanScreenShot<n>.BMP (screenshot.cpp)
     uint32_t editVtbl;                       // a text box of the menus (campaign name, plan name, address, chat)
+    // the textures' animation (texanim.cpp): its routine, the angle it keeps, its list's item and test
+    // functions, and where the list is in the object it is called on (its count 12 bytes on)
+    uint32_t texAnimFn, texAnimAngle, texAnimItemFn, texAnimTestFn, texAnimList;
+    // multiplayer: a character's health as the host sends it, taken in (mpfix.cpp)
+    uint32_t healthMsgFn;
 };
 
 static const GameAddrs kRainbowSix = {
@@ -44,6 +49,8 @@ static const GameAddrs kRainbowSix = {
     0x551050,
     0x843030,
     0x55de32,    0x404d50, 0x847c90,
+    0x466c90, 0x8bb658, 0x466ed0, 0x468740, 0xe0,
+    0x749dd0,
 };
 
 static const GameAddrs kEagleWatch = {
@@ -60,6 +67,8 @@ static const GameAddrs kEagleWatch = {
     0x551ce0,
     0x845fd8,
     0x55eb72,    0x404d50, 0x84ac58,
+    0x4673d0, 0x8be7e8, 0x467750, 0x469120, 0xf0,
+    0x74c740,
 };
 
 static const GameAddrs kEagleWatchGerman = {
@@ -76,6 +85,8 @@ static const GameAddrs kEagleWatchGerman = {
     0x551c80,
     0x845fd8,
     0x55eb22,    0x404d50, 0x84ac58,
+    0x467340, 0x8be7e8, 0x4676e0, 0x469090, 0xf0,
+    0x74c5d0,
 };
 
 extern const GameAddrs* g_game;     // the game running (set by the loader)

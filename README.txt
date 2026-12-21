@@ -1,20 +1,26 @@
-SHERMAN - version 1.0
+SHERMAN - version 1.1
 Rainbow Six (1998) v1.04 for modern Windows and SteamOS
 =====================================================
 
 Sherman contains no game files. It runs your own copy of Rainbow Six v1.04.
 
+Full disclosure: Sherman was made almost entirely with AI, and that is no secret. The code, the
+recompiler, the documentation and the HD packs were produced with AI tools, under my direction
+and with my testing. If you don't like the idea of a program written with AI, Sherman may not
+be for you.
+
 
 INSTALL
 -------
-1. Run Sherman-v1.0-Windows-x86_64.exe (the setup).
+1. Run Sherman-v1.1-Windows-x86_64.exe (the setup).
 2. Rainbow Six folder: your "Tom Clancy's Rainbow Six" folder (the one with RainbowSix.exe,
    v1.04, unprotected, such as the one in the GOG version of the game; the SafeDisc-protected
    RainbowSix.exe installed by the official v1.04 patch cannot be used, nor the v1.00
    RainbowSix.exe from the retail CD). Or the GOG installer itself
    (setup_tom_clancys_rainbow_six_....exe): choose it with "Installer...". The setup takes the
    game's files straight out of it (into a folder inside the destination, deleted afterwards),
-   so the game does not need installing first.
+   so the game does not need installing first. The line above the box says what was found:
+   "Rainbow Six v1.04 found" or "Rainbow Six v1.04 GOG installer found".
    Install Sherman in: a Sherman folder beside the setup is suggested, and made when you
    click Build. A folder of your own choosing must already exist (Browse can make one). Keep
    it outside Program Files (Windows blocks the game's writes to its data folder there).
@@ -26,9 +32,14 @@ INSTALL
 4. Eagle Watch (optional, the mission pack): if it is installed in your Rainbow Six folder,
    the setup says "Eagle Watch found in the Rainbow Six folder" and ticks "Install Eagle
    Watch". If not, choose the Eagle Watch CD (or a copy of it: the folder with
-   ENGLISH\RainbowSixMP.exe and data) and its language (English, French or German).
-   "Migrate Eagle Watch campaigns" and "Migrate Eagle Watch custom plans" bring over what you
-   saved and planned in Eagle Watch, the same way as for Rainbow Six.
+   ENGLISH\RainbowSixMP.exe and data) with Browse..., or a disc image of it with Disc
+   Image... (a .cue with its .bin file or files, a single .bin, or an .iso: the files are
+   copied from it while Sherman is built, and nothing of it is kept).
+   In the Eagle Watch box, "Migrate saved campaigns" and "Migrate custom plans" bring over
+   what you saved and planned in Eagle Watch, the same way as for Rainbow Six.
+   Available Languages (the box under Eagle Watch): the language the game will be in, for
+   both games. Once your game is chosen it lists the languages your copy of Rainbow Six has
+   (the GOG version: English only, as GOG's installer has no other).
 5. Click Build. The setup recompiles the game's code for your computer first (about a minute,
    two with Eagle Watch), then copies the game's files. The box at the bottom
    shows what is being done. When it has finished it says
@@ -47,23 +58,23 @@ The setup copies: the data folder (of data\save only dummy.sav, and the saved ca
 migrating); the music folder (if there is no music, an empty music folder with a note saying
 what to put there); Constants.txt into the new data folder.
 
-(Without the window: Sherman-v1.0-Windows-x86_64.exe --source <folder> --dest <folder> [--migrate]
-[--plans] [--eaglewatch [<CD folder>]] [--ewmigrate] [--ewplans] [--language english|french|german].
+(Without the window: Sherman-v1.1-Windows-x86_64.exe --source <folder> --dest <folder> [--migrate]
+[--plans] [--eaglewatch [<CD folder, or disc image>]] [--ewmigrate] [--ewplans] [--language english|french|german].
 --source can also be the GOG installer.)
 
 
 LINUX AND STEAMOS
 -----------------
-Sherman-v1.0-Linux-x86.AppImage is Sherman's setup for Linux and SteamOS (on a Steam Deck: in
+Sherman-v1.1-Linux-x86.AppImage is Sherman's setup for Linux and SteamOS (on a Steam Deck: in
 Desktop Mode). It works as the Windows setup does: choose your Rainbow Six folder (or the GOG
 installer), and Eagle Watch if you have it, and click Build. It builds Sherman for Linux itself:
 no Wine or Proton, the game's code runs directly, with SDL3 for the window, input, controllers
 and sound, OpenGL for the picture and Sherman's own text drawing.
 1. Make the AppImage runnable (in Dolphin: right-click > Properties > Permissions > "Is
-   executable"; or chmod +x Sherman-v1.0-Linux-x86.AppImage) and open it.
+   executable"; or chmod +x Sherman-v1.1-Linux-x86.AppImage) and open it.
 2. Install Sherman in: ~/.local/share/Sherman is suggested (made when you click Build). The
    rest is as in INSTALL above (the folder choosers are your desktop's own). Without the window:
-   Sherman-v1.0-Linux-x86.AppImage --source <folder> --dest <folder> and the same options as
+   Sherman-v1.1-Linux-x86.AppImage --source <folder> --dest <folder> and the same options as
    the Windows setup.
 3. Run Sherman in the new folder, or open "Rainbow Six.desktop" there ("Eagle Watch.desktop",
    or Sherman -missionpack, for the mission pack). On SteamOS add Sherman to Steam as a
@@ -76,6 +87,9 @@ the two launchers and their icon, and once you play: Sherman.ini, the logs, save
 shader cache). Sherman needs the 32-bit system libraries Steam itself uses (on SteamOS they are
 there already). On Linux the [Platform] settings do not apply. Sherman for Linux also runs from
 a folder the Windows setup made (beside its Sherman.exe), taking the game from Sherman.exe.
+On a Steam Deck, Steam's on-screen keyboard opens by itself only for naming a campaign and for
+SAVE PLAN; the multiplayer screens' boxes (address, port, name, chat) are left to a keyboard, or
+to Steam's keyboard opened by hand (STEAM + X).
 
 
 WHAT'S IN SHERMAN 1.0
@@ -98,8 +112,18 @@ Sherman 1.0 is the first public release. In short:
   CLASSIC key presets, the GOCODE MENU, raw mouse input and mouse smoothing.
 - An ADVANCED page of settings on the Options screen; everything is kept in Sherman.ini in the
   Sherman folder (no registry), so the folder can be moved or copied anywhere.
-- Its own sound mixer, CD-music player (the music folder) and film player (FFmpeg), with
-  multiplayer voice compression working on today's installs.
+- Its own sound mixer (surround on 4, 5.1 and 7.1 speakers, from the game's own 3D sound),
+  CD-music player (the music folder) and film player (FFmpeg), with multiplayer voice
+  compression working on today's installs.
+- Mods made for the original game, in the mods folder, which leave the game's own files alone
+  (see MODS).
+- Multiplayer on a local network or the internet by address (MANUAL JOIN: the host's address,
+  port 2346), on Windows and on Linux / Steam Deck. The host's firewall must let the game in
+  (TCP 2346 and UDP 2347-2348). When the connection is lost during a mission, the game's
+  message has no pointer of its own: Sherman draws one, so its OK can be clicked (or Enter).
+  A fault of the original game is fixed: on the players who joined, hostages (and other
+  characters) cried out as if hit whenever anyone fired (the host's unchanged health reports
+  taken as new hits).
 - Mod support: replacement textures and films (ALT. ASSETS), with TextureTool to make texture
   packs, and the optional 2x HD texture and film packs (see the project's page).
 
@@ -124,6 +148,31 @@ game starts with its defaults. Saved campaigns come over if the setup's migrate 
 ticked.
 
 
+GRAPHICS MENU (F9)
+------------------
+F9 opens a small menu at the top left during a mission, to switch Sherman's settings while
+playing and see (or screenshot) the difference. It has four pages, of settings that take
+effect at once:
+  GRAPHICS  ANTI-ALIASING, TEXTURE FILTERING, SKY, WATER, PIXEL LIGHTING
+  DISPLAY   VSYNC, FRAME RATE LIMIT, SHOW FPS, HUD POSITION, HUD SCALE
+  CONTROLS  MOUSE-LOOK SPEED, RAW MOUSE INPUT, MOUSE SMOOTHING, GAMEPAD LOOK, GAMEPAD Y-AXIS,
+            STICK SMOOTHING, GAMEPAD MOVEMENT, GAMEPAD RUMBLE
+  SOUND     MUSIC VOLUME (the CD music)
+Up and Down choose, Left and Right (or Enter) change. The top row is the page's name: on it,
+Left and Right turn the page (as do Tab, Page Up and Page Down). F9 or Esc close it (Esc only
+closes the menu: press it again for the game's pause menu). On this menu HUD POSITION goes in
+the order the HUD moves across the screen: BOTTOM LEFT, MIDDLE, BOTTOM RIGHT, HIDDEN. The line
+at the bottom shows the picture's resolution, the renderer (OpenGL or Direct3D 11; "(SW)" when
+the game's Force Software option is on, which Sherman draws on the graphics card just the same)
+and the frame rate. While it is open the game does not see the keyboard. Changes are kept, as on
+the ADVANCED page (where the same settings are, on the game's own screens, which have no
+graphics menu: there F9 stays the game's).
+Its key can be changed on REMAP CONTROLS (OPTION: Graphics Menu). A controller button can be set
+for it there too, on the GAMEPAD page (none by default; on a Steam Deck, Steam can put that
+button on a back button): the D-pad or left stick then chooses and changes, A changes too, LB
+and RB turn the page, and B or START closes it.
+
+
 SETTINGS (Sherman.ini, created on first run)
 --------------------------------------------
 [Display]
@@ -137,6 +186,12 @@ FrameRateLimit=0  lock the frame rate, e.g. 60 (0 = no limit)
 FullScreen3D=1    1 = missions fill the screen, HUD floats; 0 = 3D above a band for the HUD
 MSAA=2            anti-aliasing of the 3D view: 0 = off, 2, 4 or 8
 WaterShader=1     WATER: 1 = SHADER (open water ripples and moves), 0 = ORIGINAL
+PixelLighting=1   PIXEL LIGHTING: 1 = LIGHT SOURCES (the light of each map's lamps,
+                  chandeliers, bulbs and windows worked out for every pixel of the building's
+                  walls, floors and ceilings: light pools in the middle of big surfaces, with
+                  the game's own lighting kept as the base), 2 = ALL LIGHTS (also the lights
+                  the maps put in rooms for ambience, with nothing there that gives light),
+                  0 = DISABLED
 AnisotropicFiltering=16  texture filtering 1-16 (0 = original, no mipmaps)
 DrawDistance=Original  Original (each mission's own) or Unlimited; the menu's DRAW DISTANCE
                   sets this and RoomCulling together
@@ -167,16 +222,22 @@ Smoothing=1       STICK SMOOTHING for the right stick: 0 = off, 1 = low, 2 = hig
 Enabled=1         0 = game controllers are not used
 [Keyboard]
 GoCodeMenu=0      the key (virtual-key code) or mouse button held for the GOCODE MENU (0 = none)
+GraphicsMenu=120  the key (or mouse button) for the GRAPHICS MENU (120 = F9; 0 = none)
 [Audio]
 CDMusic=1         1 = play the soundtrack from the music folder (built in)
 MusicVolume=100   0-100
+Speakers=Surround Surround: the game's 3D sound spread over the speakers when the sound output
+                  has 4, 5.1 or 7.1 of them (stereo on a stereo output); Stereo: always stereo
+                  (SPEAKERS on the ADVANCED page and the graphics menu's SOUND page)
 [HUD]
 Position=Middle   Middle, BottomLeft, BottomRight or Hidden (the HUD only)
 Scale=Medium      Large (original size), Medium (65%) or Small (35%): HUD, dialogs,
                   prompts and crosshair
 [Mods]
-UseAlternativeAssets=0  ALT. ASSETS: 1 = files in mods\data (Eagle Watch: mods\mpack) are used
-                  in place of the game's own
+UseAlternativeAssets=1  ALT. ASSETS: 1 = files in mods\data (Eagle Watch: mods\mpack) are used
+                  in place of the game's own, and files a mod adds are used as the game's
+                  own (on by default: with nothing in mods, nothing changes; 0 = the game's
+                  own files only)
 [Compatibility]
 FPUSinglePrecision=1  1 = floating-point precision as Direct3D 5 set it (keep at 1)
 VertexFog=1       1 = fog worked out from distance, as Direct3D 5 did (keep at 1)
@@ -186,6 +247,11 @@ LoadProfiler=1    logs where the game is busy whenever the picture stops for 1.5
 GLDebug=0         1 = the graphics driver's own reports in the log (with Renderer=OpenGL)
 SoundLog=0        1 = every sound the game plays, stops and loads, in ShermanSound.log;
                   F11 (or both controller sticks clicked together) puts a marker in it
+WaterTest=0       (for a graphics driver's fault) a part of WATER: SHADER left out: 1 the ripples
+                  moving the texture, 2 their shading, 3 their fading with distance, 4 all;
+                  5 (OpenGL) the water coloured by what goes wrong where: magenta, cyan,
+                  yellow or red a fault, green none (dark green: ripples faded out);
+                  6 (OpenGL) its texture position: magenta or cyan a fault, otherwise bands
 OneCPU=0          1 = the game on one processor core only, as on the computers of 1998
                   (with SoundLog=1: to find whether a sound fault comes from the game's threads)
 [Platform]        for testing the Linux version's parts on Windows (none of them is needed;
@@ -193,13 +259,18 @@ OneCPU=0          1 = the game on one processor core only, as on the computers o
                   Window=SDL (window and input through SDL3), Text=Sherman (the game's text
                   drawn by Sherman), Renderer=OpenGL (with Window=SDL)
 [Game]            the game's own options (what used to be in the registry)
+                  (Language=dword:0 English, 1 French, 2 German: set by Sherman to the
+                  language of the game text that is installed, if it is missing or names a
+                  language that is not installed)
 [FilmAreas]       where the picture is in each film (worked out by Sherman; delete to redo)
 
 
 TEXTURETOOL
 -----------
-TextureTool (TextureTool-v1.0-Windows-x86_64.exe; it has its own version number) converts Rainbow
-Six .RSB pictures to .PNG and back. It never changes the game's own files.
+TextureTool (TextureTool-v1.0-Windows-x86_64.exe on Windows, TextureTool-v1.0-Linux-x86.AppImage on
+Linux and SteamOS; it has its own version number) converts Rainbow Six .RSB pictures to .PNG and back. It
+never changes the game's own files. Both versions make exactly the same files, and a folder
+converted on one system converts back on the other.
 - RSB to PNG (a folder, with its subfolders, or single files): the PNGs go to a folder
   Converted_to_PNG inside the folder converted, in the same subfolders (data\texture ->
   data\texture\Converted_to_PNG). Exactly, with no loss. The few textures the game ships as BMPs
@@ -229,9 +300,24 @@ Six .RSB pictures to .PNG and back. It never changes the game's own files.
     those, convert the RSB to PNG again and upscale the PNG.
 - Bigger pictures work: a texture can be replaced by one of a different size. Keep the same shape
   (a 64x128 picture as 128x256), as the game places textures by proportion.
-- Buttons for single files or whole folders; files can also be dropped on the window or on the
-  program itself. From a command prompt: TextureTool-v1.0-Windows-x86_64.exe <files or folders>
-  [-topng | -torsb].
+- Buttons for single files or whole folders; files can also be dropped on the window (on Windows,
+  on the program itself too). From a command prompt: TextureTool-v1.0-Windows-x86_64.exe
+  [-topng | -torsb] <files or folders>; on Linux, from a terminal: ./TextureTool-v1.0-Linux-x86.AppImage
+  [-topng | -torsb] <files or folders>.
+- Linux: make it runnable first (in Dolphin: right-click > Properties > Permissions > "Is
+  executable"; or chmod +x TextureTool-v1.0-Linux-x86.AppImage), then open it. It needs the same
+  32-bit system libraries as Sherman (on SteamOS they are there already).
+- It keeps no settings or cache: it writes only the converted pictures, and in each
+  Converted_to_PNG folder a list of what each picture was (Sherman_TextureTool.txt).
+
+MODS
+----
+A mod made for the original game (new weapons, sounds, text) goes in mods\data the way it would
+have gone in data: a mod zipped with a data folder at its top is extracted into the mods folder
+(its data\kit\primary.itm becomes mods\data\kit\primary.itm). Its files replace the game's of the
+same name, and the files it adds are found as the game's own (in its lists of weapons, pictures
+and sounds); the game's own data folder is left as it is, so emptying mods (or ADVANCED > ALT.
+ASSETS off) gives the original game back. Eagle Watch: mods\mpack.
 
 MAKING A TEXTURE PACK
 ---------------------
@@ -240,8 +326,9 @@ A texture pack is a folder of replacement textures that mirrors the game's data 
   mods\data\character\...\x.RSB         replaces  data\character\...\x.RSB
 Eagle Watch's pack goes in mods\mpack, laid out the same way (for its own textures, which are
 in mpack, and the Rainbow Six ones it uses: while Eagle Watch runs, only mods\mpack is read).
-Players turn on ADVANCED > ALT. ASSETS. Only the files in the pack are replaced, so a pack can
-hold as few textures as it likes. A pack zipped with the mods folder at its top
+ADVANCED > ALT. ASSETS is on by default, so a pack works as soon as it is in place (for what
+the game loads after that). Only the files in the pack are replaced, so a pack can hold as
+few textures as it likes. A pack zipped with the mods folder at its top
 (mods\data\... or mods\mpack\...) is installed by extracting it into the Sherman folder.
 1. Convert the originals to PNG with TextureTool (see TEXTURETOOL).
 2. Edit or upscale the PNGs: any size, as long as the shape stays the same (64x128 -> 128x256).

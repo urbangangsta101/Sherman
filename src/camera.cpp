@@ -323,6 +323,8 @@ std::vector<int> KeysForAction(int a) {
     return out;
 }
 bool KeyKnown() { return s_keyObj != nullptr; }
+// the action on a game key code now (0: none, or the table not known yet)
+int KeyActionOf(int code) { return s_keyObj && code >= 0 && code < 256 ? ((const int32_t*)(s_keyObj + 4))[code] : 0; }
 // the one key to name for an action (the training hints): with more than one key on it (MODERN
 // puts its keys over CLASSIC's, which stay), the key of the preset in use: CLASSIC's own, else one
 // that CLASSIC does not have on it. -1: none.
@@ -392,17 +394,25 @@ void KeySaveCustomIfAny() {
     char b[520] = {};
     for (int i = 0; i < 256; i++) snprintf(b + i * 2, 3, "%02x", (unsigned)(live[i] & 0xff));
     plat::IniSet(GameDir() + "Sherman.ini", "Keyboard", "CustomKeys", b);
-    char k[64]; snprintf(k, sizeof k, "%d,%d,%d", PadShKey(0), PadShKey(1), PadShKey(2));
-    plat::IniSet(GameDir() + "Sherman.ini", "Keyboard", "CustomShermanKeys", k);
+    std::string k;                                // (all of Sherman's keys, in SH_ order)
+    for (int i = 0; i < SH_KEYS; i++) k += (i ? "," : "") + std::to_string(PadShKey(i));
+    plat::IniSet(GameDir() + "Sherman.ini", "Keyboard", "CustomShermanKeys", k.c_str());
     for (int i = 0; i < 256; i++) s_customKeys[i] = live[i] & 0xff;
     s_customKnown = 1;
     Log("keys: CUSTOM keys kept");
 }
 bool KeyCustomKnown() { LoadCustomKeys(); return s_customKnown == 1; }
 void KeyCustomSh(int* sh) {
-    std::string b = plat::IniGet(GameDir() + "Sherman.ini", "Keyboard", "CustomShermanKeys", "0,0,0");
-    sh[0] = sh[1] = sh[2] = 0;
-    sscanf(b.c_str(), "%d,%d,%d", &sh[0], &sh[1], &sh[2]);
+    // every one of Sherman's keys (SH_KEYS of them); any the line lacks: CLASSIC's (GRAPHICS MENU: F9)
+    PadShPreset(0, sh);
+    std::string b = plat::IniGet(GameDir() + "Sherman.ini", "Keyboard", "CustomShermanKeys", "");
+    const char* c = b.c_str();
+    for (int i = 0; i < SH_KEYS && *c; i++) {
+        char* e; long v = strtol(c, &e, 10);
+        if (e == c) break;
+        sh[i] = (int)v;
+        c = *e == ',' ? e + 1 : e;
+    }
 }
 // DEFAULT: no CUSTOM preset any more (until keys are changed again)
 void KeyClearCustom() {

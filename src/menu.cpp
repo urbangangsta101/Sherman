@@ -347,6 +347,10 @@ static void BuildSettings() {
     // WATER: SHADER draws the missions' water as moving, reflective water (see enhance.cpp)
     G.push_back({ "WATER", { "ORIGINAL", "SHADER" }, [] { return g_cfg.waterShader ? 1 : 0; },
         [](int i) { g_cfg.waterShader = i; SaveInt("Display", "WaterShader", i); } });
+    // PIXEL LIGHTING: the maps' lights worked out for every pixel (see pixellight.cpp)
+    G.push_back({ "PIXEL LIGHTING", { "DISABLED", "LIGHT SOURCES", "ALL LIGHTS" }, [] { return g_cfg.pixelLighting; },
+        [](int i) { g_cfg.pixelLighting = i; SaveInt("Display", "PixelLighting", i); },
+        nullptr, [](int i) -> const char* { return i == 2 ? "ADDS GLOWS WHERE NOTHING GIVES LIGHT" : nullptr; } });
     G.push_back({ "MOVIES", { "ORIGINAL", "FULL", "STRETCH", "SKIP" }, [] { return g_cfg.movieMode; },
         [](int i) { static const char* n[] = { "Original", "Full", "Stretch", "Skip" }; g_cfg.movieMode = i; Save("Display", "Movies", n[i]); },
         nullptr, [](int i) -> const char* { return i == 3 ? "SKIPS THE FILMS BEFORE THE TITLE SCREEN" : nullptr; } });
@@ -356,6 +360,9 @@ static void BuildSettings() {
     G.push_back(Bar("MUSIC VOLUME", 20, [] { int v = (g_cfg.musicVolume + 2) / 5; return v < 0 ? 0 : v > 20 ? 20 : v; },
         [](int v) { g_cfg.musicVolume = v * 5; SaveInt("Audio", "MusicVolume", v * 5); },
         [](int v) { return std::to_string(v * 5) + "%"; }));
+    G.push_back({ "SPEAKERS", { "SURROUND", "STEREO" }, [] { return g_cfg.speakers; },
+        [](int i) { static const char* n[] = { "Surround", "Stereo" }; g_cfg.speakers = i; Save("Audio", "Speakers", n[i]); },
+        nullptr, [](int i) -> const char* { return i == 0 ? "ON 4, 5.1 OR 7.1 SPEAKERS (ELSE STEREO)" : nullptr; } });
 
     auto smooth = std::vector<std::string>{ "DISABLED", "LOW", "HIGH" };
     C.push_back(Bar("MOUSE-LOOK SPEED", 24, [] { return SpeedStep(g_cfg.mouseLookScale); },
@@ -798,7 +805,7 @@ static int RemapSection() { int c = s_remap ? *(int*)(s_remap + 0x4c) : -1; retu
 // it for a menu of go codes) and CYCLE WEAPONS (ACTION, the controller only: weapon 1, 2, 3, 4)
 struct ExtraRow { int sec, row, action; bool padOnly; const char* label; int sh; };
 static const ExtraRow kExtraRows[] = { { 1, 8, 101, false, "Next Weapon", SH_NEXT_WEAPON }, { 1, 9, 103, false, "Previous Weapon", SH_PREV_WEAPON },
-                                       { 2, 10, 100, false, "GoCode Menu", SH_GOCODE } };
+                                       { 2, 10, 100, false, "GoCode Menu", SH_GOCODE }, { 5, 4, 104, false, "Graphics Menu", SH_GFXMENU } };
 // PLANNING on the GAMEPAD page: its 12 rows are the planning map's keys; the first 4 (moving the
 // map) are the right stick's
 static const char* const kPlanStick[4] = { "RS UP", "RS DOWN", "RS LEFT", "RS RIGHT" };
@@ -1025,7 +1032,7 @@ static std::string RemapSignature() {
     }
     s_keyPresetShown = KeyPresetNow();
     snprintf(b, sizeof b, "remap|%d|%d|%d|%d|%d|%d|%.1f|%.1f|%dx%d|%d|%d|", s_padPage ? 1 : 0, RemapSection(), s_capRow, s_capIn, s_capLong ? 1 : 0,
-             s_pendSh[0] * 31 + s_pendSh[1] * 7 + s_pendSh[2] + s_planPend[0] * 3 + s_planPend[1], s_mx, s_my, CW, CH, s_presetOpen ? 1 : 0, s_keyPresetShown);
+             s_pendSh[0] * 31 + s_pendSh[1] * 7 + s_pendSh[2] + s_pendSh[3] * 131 + s_planPend[0] * 3 + s_planPend[1], s_mx, s_my, CW, CH, s_presetOpen ? 1 : 0, s_keyPresetShown);
     std::string sig = b;
     for (int i = 0; i < PadInputCount(); i++) sig += std::to_string(s_pend[i]) + "/" + std::to_string(s_pendL[i]) + ",";
     return sig;
@@ -1460,6 +1467,8 @@ bool MenuHandleMessage(UINT msg, WPARAM wp, double gx, double gy) {
 }
 
 bool MenuRemapOwnCapture() { return s_remap && !s_padPage && s_capRow >= 0; }
+// REMAP CONTROLS waiting for a key (one of Sherman's rows, or the game's own: +0x50 the row it waits on)
+bool MenuKeyCaptureActive() { return s_remap && !s_padPage && (s_capRow >= 0 || *(int*)(s_remap + 0x50) != -1); }
 bool MenuCapturing() { return (s_visible && (s_page || s_open != -1)) || (s_remap && s_capRow >= 0); }
 
 // ------------------------------------------------------------------ the controller in Sherman's settings
@@ -1544,5 +1553,193 @@ GpuTex* MenuFpsTexture(int fps, int k) {
         g_rend.Upload(tex, out.data(), tw * k);
         shown = fps;
     }
+    return &tex;
+}
+
+// ------------------------------------------------------------------ the graphics menu (F9)
+// Sherman's settings that can be switched while playing, to compare them (and for comparison
+// screenshots), in pages: the same settings as the ADVANCED page's, saved the same way. Up/Down
+// choose, Left/Right (or Enter) change; on the title row Left/Right turn the page (as do Tab,
+// Page Up/Down, and a gamepad's shoulder buttons); F9 or Esc close. While it is open the
+// keyboard is its own (the game sees none of it).
+static bool s_gfxOpen = false;
+static int s_gfxSel = 0;                 // the row chosen (-1: the title row, which turns the page)
+static int s_gfxPage = 0;
+struct GfxPage { const char* title; std::vector<Setting> rows; };
+static std::vector<GfxPage> s_gfx;
+static void BuildGfx() {
+    if (!s_gfx.empty()) return;
+    BuildSettings();
+    auto page = [](const char* title, int tab, std::initializer_list<const char*> names) {
+        GfxPage p{ title, {} };
+        for (const char* n : names) for (auto& r : s_tabRows[tab]) if (!strcmp(r.name, n)) p.rows.push_back(r);
+        for (Setting& r : p.rows)
+            if (!strcmp(r.name, "HUD POSITION") && r.opts.size() == 4) {
+                // (in the order it moves across the screen in front of you: the ADVANCED page's
+                // MIDDLE, BOTTOM LEFT, BOTTOM RIGHT, HIDDEN with its first two swapped)
+                auto get = r.get; auto set = r.set;
+                std::swap(r.opts[0], r.opts[1]);
+                r.get = [get] { int v = get(); return v == 0 ? 1 : v == 1 ? 0 : v; };
+                r.set = [set](int v) { set(v == 0 ? 1 : v == 1 ? 0 : v); };
+            }
+        s_gfx.push_back(p);
+    };
+    // (only settings that take effect at once: none that waits for the next mission, changes the
+    // window, or the 3D view's shape)
+    page("GRAPHICS", 0, { "ANTI-ALIASING", "TEXTURE FILTERING", "SKY", "WATER", "PIXEL LIGHTING" });
+    page("DISPLAY", 0, { "VSYNC", "FRAME RATE LIMIT", "SHOW FPS", "HUD POSITION", "HUD SCALE" });
+    page("CONTROLS", 1, { "MOUSE-LOOK SPEED", "RAW MOUSE INPUT", "MOUSE SMOOTHING", "GAMEPAD LOOK", "GAMEPAD Y-AXIS",
+                          "STICK SMOOTHING", "GAMEPAD MOVEMENT", "GAMEPAD RUMBLE" });
+    page("SOUND", 0, { "MUSIC VOLUME", "SPEAKERS" });
+}
+// a row's value as shown
+static std::string GfxValue(const Setting& r, int v) {
+    if (r.bar > 0) return r.barText ? r.barText(v) : std::to_string(v);
+    return v >= 0 && v < (int)r.opts.size() ? r.opts[v] : "";
+}
+// Only over a mission's 3D view: the game's own menus read the arrow keys too (and have ADVANCED);
+// leaving the mission closes it
+bool GfxMenuOpen() {
+    if (s_gfxOpen && !g_rend.MissionViewShown()) { s_gfxOpen = false; Log("graphics menu: closed (not in a mission)"); }
+    return s_gfxOpen;
+}
+bool GfxMenuAllowed() { return s_gfxOpen || g_rend.MissionViewShown(); }
+void GfxMenuToggle() {
+    if (!s_gfxOpen && !g_rend.MissionViewShown()) return;
+    s_gfxOpen = !s_gfxOpen;
+    Log("graphics menu: %s", s_gfxOpen ? "open" : "closed");
+}
+// a move in the open menu: 0 up, 1 down, 2 left (a value back; on the title row the page before),
+// 3 right (on; the next page), 4 the next value (Enter, A), 5 close (Esc, B), 6 the page before,
+// 7 the next page (Tab, Page Up/Down, the shoulder buttons)
+void GfxMenuNav(int what) {
+    if (!s_gfxOpen) return;
+    BuildGfx();
+    int pages = (int)s_gfx.size();
+    if (pages == 0 || what == 5) { s_gfxOpen = false; Log("graphics menu: closed"); return; }
+    auto turn = [&](int d) {
+        s_gfxPage = (s_gfxPage + pages + d) % pages;
+        if (s_gfxSel >= (int)s_gfx[s_gfxPage].rows.size()) s_gfxSel = (int)s_gfx[s_gfxPage].rows.size() - 1;
+    };
+    if (what == 6 || what == 7) { turn(what == 6 ? -1 : 1); return; }
+    int n = (int)s_gfx[s_gfxPage].rows.size();
+    if (what == 0) { s_gfxSel = s_gfxSel < 0 ? n - 1 : s_gfxSel - 1; return; }     // (-1: the title row)
+    if (what == 1) { s_gfxSel = s_gfxSel >= n - 1 ? -1 : s_gfxSel + 1; return; }
+    if (s_gfxSel < 0) { turn(what == 2 ? -1 : 1); return; }
+    Setting& r = s_gfx[s_gfxPage].rows[s_gfxSel];
+    int v = r.get();
+    if (r.usable && !r.usable()) return;
+    if (r.bar > 0) v = what == 2 ? std::max(v - 1, 0) : what == 3 ? std::min(v + 1, r.bar) : (v + 1) % (r.bar + 1);
+    else if (!r.opts.empty()) { int k = (int)r.opts.size(); v = what == 2 ? (v + k - 1) % k : (v + 1) % k; }
+    else return;
+    r.set(v);
+    Log("graphics menu: %s %s", r.name, GfxValue(r, v).c_str());
+}
+bool MenuKeyCaptureActive();
+// a key or mouse button (virtual-key code) going down or up: true if the menu takes it. Its own
+// key (GRAPHICS MENU on REMAP CONTROLS, F9 unless changed) opens and closes it; while it is open
+// every key is its own (mouse buttons stay the game's).
+bool GfxMenuKey(int vk, bool down, bool repeat, bool mouse) {
+    int PadShKey(int i);
+    int own = PadShKey(SH_GFXMENU);
+    // (outside a mission the key is the game's as ever: REMAP CONTROLS waiting for a key, a name typed)
+    if (own && vk == own && (s_gfxOpen || (g_rend.MissionViewShown() && !MenuKeyCaptureActive()))) {
+        if (down && !repeat) GfxMenuToggle();
+        return true;
+    }
+    if (!s_gfxOpen || mouse) return false;
+    if (!down) return true;
+    if (vk == VK_ESCAPE) { if (!repeat) GfxMenuNav(5); }
+    else if (vk == VK_UP) GfxMenuNav(0);
+    else if (vk == VK_DOWN) GfxMenuNav(1);
+    else if (vk == VK_LEFT) GfxMenuNav(2);
+    else if (vk == VK_RIGHT) GfxMenuNav(3);
+    else if ((vk == VK_RETURN || vk == VK_SPACE) && !repeat) GfxMenuNav(4);
+    else if (vk == VK_TAB && !repeat) GfxMenuNav(7);
+    else if (vk == VK_PRIOR) GfxMenuNav(6);
+    else if (vk == VK_NEXT) GfxMenuNav(7);
+    return true;
+}
+// its picture (k screen pixels per game pixel), or null while it is closed
+bool g_gameSoftwareDevice = false;          // (d3d.cpp: the game created its software device)
+GpuTex* MenuGfxTexture(int k, int fps, int w, int h) {
+    if (!s_gfxOpen) return nullptr;
+    static GpuTex tex;
+    if (!LoadAssets() && !s_font.cell) return nullptr;
+    BuildGfx();
+    if (s_gfx.empty()) return nullptr;
+    if (k < 1) k = 1; if (k > 8) k = 8;
+    const GfxPage& pg = s_gfx[s_gfxPage];
+    const int n = (int)pg.rows.size(), pad = 6, rowH = s_font.cell + 4;
+    // the line at the bottom: what the picture is (information only)
+    char info[96];
+    // ((SW): the game asked for its software device, which Sherman draws on the GPU just the same)
+    snprintf(info, sizeof info, "%dX%d - %s%s - %d FPS", w, h, gpu::g_openGL ? "OPENGL" : "DIRECT3D 11", g_gameSoftwareDevice ? " (SW)" : "", fps);
+    // (the same size on every page: the most rows, the widest name and value together with a gap,
+    // and the longest that line can be)
+    char longest[96];                                  // (that line at its longest frame rate: the box doesn't change size with it)
+    snprintf(longest, sizeof longest, "%dX%d - %s%s - 999 FPS", w, h, gpu::g_openGL ? "OPENGL" : "DIRECT3D 11", g_gameSoftwareDevice ? " (SW)" : "");
+    int widest = s_font.Width(longest), most = 0;
+    for (const GfxPage& p : s_gfx) {
+        most = std::max(most, (int)p.rows.size());
+        widest = std::max(widest, s_font.Width(p.title) + s_font.Width("<  >") + s_font.Width("0/0") + 24);
+        for (const Setting& r : p.rows) {
+            int wv = 0;
+            for (auto& o : r.opts) wv = std::max(wv, s_font.Width(o.c_str()));
+            for (int v = 0; v <= r.bar; v++) if (r.bar > 0) wv = std::max(wv, s_font.Width(GfxValue(r, v).c_str()));
+            widest = std::max(widest, s_font.Width(r.name) + 16 + wv);
+        }
+    }
+    const int tw = widest + pad * 2 + 8, th = pad * 2 + rowH * (most + 2) + 6;
+    if (!tex.tex || tex.w != tw * k || tex.h != th * k) g_rend.CreateTex(tex, tw * k, th * k, false);
+    if (!tex.tex) return nullptr;
+    std::vector<uint32_t> out((size_t)tw * k * th * k, RGBA(0, 22, 22, 225));
+    auto put = [&](int x, int y, uint32_t c) {
+        if (x < 0 || y < 0 || x >= tw || y >= th) return;
+        for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) out[(size_t)(y * k + j) * tw * k + x * k + i] = c;
+    };
+    auto fill = [&](int x0, int y0, int x1, int y1, uint32_t c) { for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) put(x, y, c); };
+    auto width = [&](const std::string& s) { return s_font.Width(s.c_str()); };
+    auto text = [&](int tx, int ty, const std::string& s, uint32_t col) {
+        for (int pass = 0; pass < 2; pass++) {             // drop shadow, then the text
+            int x = tx + (pass ? 0 : 1), y = ty + (pass ? 0 : 1);
+            uint32_t c0 = pass ? col : RGBA(0, 0, 0);
+            for (const char* p = s.c_str(); *p; p++) {
+                unsigned char ch = (unsigned char)*p; int c = ch - 32;
+                if (ch != ' ' && c >= 0 && c < 137)
+                    for (int j = 0; j < s_font.cell; j++)
+                        for (int i = s_font.left[c]; i < s_font.right[c]; i++) {
+                            uint32_t px = s_font.strip.px[(size_t)(c * s_font.cell + j) * s_font.strip.w + i];
+                            if ((px & 0xFFFFFF) != 0 && (px & 0xFFFFFF) != 0xFFFFFF) put(x + i - s_font.left[c], y + j, c0);
+                        }
+                x += s_font.Advance(ch);
+            }
+        }
+    };
+    // the frame, the title, the rows, the keys
+    fill(0, 0, tw, 1, cBtnEdge); fill(0, th - 1, tw, th, cBtnEdge); fill(0, 0, 1, th, cBtnEdge); fill(tw - 1, 0, tw, th, cBtnEdge);
+    int y = pad;
+    {   // the title row: the page's name between arrows (chosen: Left/Right turn the page), and which page
+        if (s_gfxSel < 0) fill(pad, y, tw - pad, y + rowH, cListHi);
+        std::string t = std::string("< ") + pg.title + " >";
+        text(pad + 2, y + 2, t, cTextHi);
+        std::string pn = std::to_string(s_gfxPage + 1) + "/" + std::to_string(s_gfx.size());
+        text(tw - pad - 4 - width(pn), y + 2, pn, cTextDim);
+    }
+    y += rowH + 2;
+    for (int i = 0; i < n; i++) {
+        const Setting& r = pg.rows[i];
+        bool usable = !r.usable || r.usable();
+        if (i == s_gfxSel) fill(pad, y, tw - pad, y + rowH, cListHi);
+        int v = r.get();
+        std::string val = GfxValue(r, v);
+        uint32_t col = !usable ? cTextDim : i == s_gfxSel ? cTextHi : cText;
+        text(pad + 4, y + 2, r.name, col);
+        text(tw - pad - 4 - width(val), y + 2, val, col);
+        y += rowH;
+    }
+    y += rowH * (most - n) + 4;                          // (in the same place on every page)
+    text(pad + 2, y + 2, info, cTextDim);
+    g_rend.Upload(tex, out.data(), tw * k);
     return &tex;
 }

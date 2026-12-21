@@ -23,6 +23,7 @@
 #include <atomic>
 #include "common.h"
 #include "platform.h"
+#include "renderer.h"
 
 // the settings file (Sherman.ini), as Windows' profile calls: a missing key gives the default, a
 // null value removes the key, a null key the whole section
@@ -84,12 +85,12 @@ static const struct { int id; const char* key; } kActions[] = {
     { 39, "Chat" }, { 40, "TeamChat" }, { 22, "Radio" },
     { 30, "AutoAim" }, { 38, "ScreenShot" }, { 49, "Reticule" }, { 44, "ServerControl" },
     // Sherman's own (not the game's: kActionLimit and above)
-    { 100, "GoCodeMenu" }, { 101, "WeaponCycle" }, { 103, "PreviousWeapon" },
+    { 100, "GoCodeMenu" }, { 101, "WeaponCycle" }, { 103, "PreviousWeapon" }, { 104, "GraphicsMenu" },
     // the PLANNING screen's (the planning map's keys; moving the map is the right stick's)
     { 204, "PlanRotateClockwise" }, { 205, "PlanRotateCounterClockwise" }, { 206, "PlanZoomIn" }, { 207, "PlanZoomOut" },
     { 208, "PlanDeleteWaypoint" }, { 209, "PlanToggle3D" }, { 210, "PlanLevelUp" }, { 211, "PlanLevelDown" },
 };
-enum { ACT_GOCODE_MENU = 100, ACT_WEAPON_CYCLE = 101, ACT_WEAPON_PREV = 103 };   // (WeaponCycle: the next weapon)
+enum { ACT_GOCODE_MENU = 100, ACT_WEAPON_CYCLE = 101, ACT_WEAPON_PREV = 103, ACT_GFX_MENU = 104 };   // (WeaponCycle: the next weapon; GraphicsMenu: F9's menu)
 static const int kActionLimit = 0x34;           // the game counts 52 actions
 
 // the rows of the REMAP CONTROLS screen: action of each row, per section (as the game's own
@@ -134,10 +135,12 @@ static int s_plan[IN_COUNT];                    // input -> planning action (0 =
 static int s_bind[IN_COUNT];                    // input -> action (0 = none)
 static int s_long[IN_COUNT];                    // input held a moment -> action (0 = none: the input acts at once)
 // Sherman's own keyboard actions (REMAP CONTROLS, KEYBOARD & MOUSE page): a key or mouse button
-// each (0: none; kWheelUp/kWheelDown: the mouse wheel): GOCODE MENU, NEXT WEAPON, PREVIOUS WEAPON
+// each (0: none; kWheelUp/kWheelDown: the mouse wheel): GOCODE MENU, NEXT WEAPON, PREVIOUS WEAPON,
+// GRAPHICS MENU (F9 in both presets)
 static int s_shKey[SH_KEYS] = {};
-static const char* const kShKeyIni[SH_KEYS] = { "GoCodeMenu", "NextWeapon", "PreviousWeapon" };
-static const int kShModern[SH_KEYS] = { VK_SPACE, kWheelUp, kWheelDown };
+static const char* const kShKeyIni[SH_KEYS] = { "GoCodeMenu", "NextWeapon", "PreviousWeapon", "GraphicsMenu" };
+static const int kShModern[SH_KEYS] = { VK_SPACE, kWheelUp, kWheelDown, VK_F1 + 8 };
+static const int kShClassic[SH_KEYS] = { 0, 0, 0, VK_F1 + 8 };
 #define s_goKey s_shKey[SH_GOCODE]
 
 const char* PadInputName(int in) { return in >= 0 && in < IN_ALL ? kInputs[in].name : ""; }
@@ -146,7 +149,7 @@ void PadDefaultBindings(int* bind, int* lng) { for (int i = 0; i < IN_COUNT; i++
 void PadGetBindings(int* bind, int* lng) { for (int i = 0; i < IN_COUNT; i++) { bind[i] = s_bind[i]; lng[i] = s_long[i]; } }
 int PadGoCodeKey() { return s_goKey; }
 int PadShKey(int i) { return i >= 0 && i < SH_KEYS ? s_shKey[i] : 0; }
-void PadShPreset(int preset, int* out) { for (int i = 0; i < SH_KEYS; i++) out[i] = preset == 1 ? kShModern[i] : 0; }
+void PadShPreset(int preset, int* out) { for (int i = 0; i < SH_KEYS; i++) out[i] = preset == 1 ? kShModern[i] : kShClassic[i]; }
 
 static const char* ActionKey(int id) {
     for (auto& a : kActions) if (a.id == id) return a.key;
@@ -387,6 +390,32 @@ uint8_t* GameRemapScreen() {
     return nullptr;
 }
 bool GameInMission() { return Vtbl(Receiver()) == g_game->gameViewVtbl; }
+// A dialog of one button over a mission's view that the game gives no pointer and no mouse (a
+// multiplayer game's "The connection to the game server was lost", OK): Sherman draws the pointer
+// for it, and a click on its button (or A) presses it as Enter does (input.cpp). Its button, in
+// game pixels, while it shows.
+static RECT s_soloBtn; static bool s_solo = false;
+static bool Pressable(uint32_t vt);
+void InputPointer(double& gx, double& gy);
+static void WatchSoloDialog() {
+    bool solo = false; RECT btn = {};
+    if (g_rend.MissionViewShown() && !GameInMission() && Receiver() && !g_rend.GamePointerByGame()) {
+        int buttons = 0;
+        for (auto& n : UiTree()) if (Pressable(Vtbl(n.obj))) { buttons++; btn = n.r; }
+        solo = buttons == 1;
+    }
+    if (solo != s_solo) {
+        s_solo = solo; s_soloBtn = btn;
+        if (solo) Log("dialog: one button over the mission's view, at %ld,%ld size %ldx%ld: the pointer drawn by Sherman, a click on the button is Enter", btn.left, btn.top, btn.right - btn.left, btn.bottom - btn.top);
+    }
+    if (solo) { s_soloBtn = btn; void InputReleasePointer(); InputReleasePointer(); }   // (the pointer is the player's while it shows)
+    double px, py; InputPointer(px, py);
+    g_rend.ForcePointer(solo, (int)floor(px + 0.5), (int)floor(py + 0.5));
+}
+bool PadSoloDialog() { return s_solo; }
+bool PadSoloDialogButton(double gx, double gy) {
+    return s_solo && gx >= s_soloBtn.left && gx < s_soloBtn.right && gy >= s_soloBtn.top && gy < s_soloBtn.bottom;
+}
 bool GameInPlanning() { return Vtbl(Receiver()) == g_game->planningVtbl; }
 
 
@@ -396,8 +425,8 @@ static bool Pressable(uint32_t vt) {
     return vt == g_game->buttonVtbl;     // a button
 }
 
-// Text boxes (the campaign's name, an address, chat) on the Steam Deck: Steam's on-screen
-// keyboard opens when a box appears, and again when the box is pressed after the keyboard was
+// Text boxes on the Steam Deck (only a campaign's name and SAVE PLAN's: see KeyboardBox): Steam's
+// on-screen keyboard opens when the box appears, and again when the box is pressed after the keyboard was
 // put away. While it is open A and B are the keyboard's (see PadFrame); B or the keyboard's Enter
 // put it away (Steam closes it on them). It is closed when the box has been gone for half a
 // second (not for the moments the game's focus moves). The game types into a box only once it
@@ -407,8 +436,7 @@ bool InputScreenKeyboard(bool show, double gx, double gy, double gw, double gh);
 static std::atomic<bool> s_boxClick{ false };
 static bool s_kbOpen = false;
 // LOAD PLAN (on the planning screen, at 527,425 size 93x14 in both games) shows the same box as
-// SAVE PLAN, but there a plan is picked from the list: the keyboard is not opened for it (the box
-// pressed opens it, as ever)
+// SAVE PLAN, but there a plan is picked from the list: the keyboard is not opened for it
 static std::atomic<DWORD> s_loadPlanAt{ 0 };
 void PadNoteClick() {                            // (input.cpp: a click, from the mouse, the touch screen or A)
     s_boxClick = true;
@@ -451,6 +479,15 @@ static bool LoadDialog() {
     return load;
 }
 
+// Steam's keyboard opens for two boxes only: a campaign's name (NEW CAMPAIGN, BRANCH CAMPAIGN)
+// and SAVE PLAN's. Every other box (the multiplayer screens' address, port, name and chat, LOAD
+// PLAN's) is typed into with a keyboard, or Steam's opened by hand.
+static bool KeyboardBox(const RECT& r, bool loadPlan) {
+    if (GameInPlanning()) return !loadPlan;
+    // the campaign's name: the Single Player screen's box at 179,108, 178x19 (the multiplayer
+    // boxes are elsewhere: an address at 238,258, a name at 431,107, chat at 27,441)
+    return std::abs(r.left - 179) <= 4 && std::abs(r.top - 108) <= 4 && std::abs((r.right - r.left) - 178) <= 8;
+}
 static void TextBoxKeyboard(bool pressed) {
     static DWORD at = 0, goneSince = 0, clickAt = 0;
     static int clickStage = 0;                   // 1: to be clicked (once the box is up), 2: the pointer there, 3: the button down
@@ -481,6 +518,14 @@ static void TextBoxKeyboard(bool pressed) {
     if (Vtbl(rec) == g_game->editVtbl) found = rec;
     else if (rec && Vtbl(rec) != g_game->gameViewVtbl)
         for (auto& n : UiTree()) if (Vtbl(n.obj) == g_game->editVtbl) { found = n.obj; break; }
+    // a mission's chat (Enter): no keyboard of Steam's over the game while it is open (it is closed
+    // if it was up), and no click into it (a click in a mission is the game's)
+    bool missionChat = found && g_rend.MissionViewShown();
+    if (missionChat) {
+        static uint8_t* logged = nullptr;
+        if (logged != found) { logged = found; Log("text box: a mission's chat (no on-screen keyboard)"); }
+        found = nullptr;
+    }
     if (!found) {
         if (!shownFor) return;
         if (!goneSince) goneSince = now ? now : 1;
@@ -493,14 +538,18 @@ static void TextBoxKeyboard(bool pressed) {
     goneSince = 0;
     RECT r; if (!AbsRect(found, r)) return;
     bool show = false;
+    static bool allowed = false;                 // (this box is one of the two the keyboard is for)
     if (found != shownFor) {                                                 // a new box
         shownFor = found;
         DWORD lp = s_loadPlanAt.exchange(0);
         bool loadPlan = (lp && now - lp < 2000) || LoadDialog();
-        show = !s_kbOpen && !loadPlan;
-        if (loadPlan) Log("text box: LOAD PLAN's (no keyboard until the box is pressed)");
+        allowed = KeyboardBox(r, loadPlan);
+        show = !s_kbOpen && allowed;
+        static int n = 0;
+        if (!allowed && n++ < 30) Log("text box at %ld,%ld size %ldx%ld: %s (no on-screen keyboard)", r.left, r.top, r.right - r.left, r.bottom - r.top,
+                                      loadPlan ? "LOAD PLAN's" : "not a campaign's name or SAVE PLAN's");
     }
-    else if (pressed && !s_kbOpen) {                                         // the box pressed, the keyboard put away
+    else if (pressed && !s_kbOpen && allowed) {                              // the box pressed, the keyboard put away
         double px, py; InputPointer(px, py);
         show = px >= r.left && px < r.right && py >= r.top && py < r.bottom;
     }
@@ -628,7 +677,7 @@ static void ReadTestInput() {
         if (!l.empty()) lines.push_back(l);
     }
     fclose(f);
-    remove(s_testInput.c_str());
+    { uint32_t e; plat::Remove(s_testInput, e); }   // (the platform's own: the path is the game's, Z:\... on Linux)
     for (auto& l : lines) TestCommand(l);
 }
 
@@ -871,12 +920,14 @@ void PadNoteKeyAction(int a, bool down) { if (down) NoteGameAction(a); }   // (t
 void PadMissionStarted() { s_mapFull = false; s_weapon = 0; }
 
 static void GoCodeTrigger(bool down, int in);
+bool GfxMenuOpen(); bool GfxMenuAllowed(); void GfxMenuToggle(); void GfxMenuNav(int what);   // menu.cpp: the graphics menu
 void PadWeaponStep(int dir) {
     s_weapon = (s_weapon + (dir > 0 ? 1 : 3)) % 4;
     GameInjectAction(18 + s_weapon, true);
     s_tapUps.push_back({ plat::TickCount() + 60, 18 + s_weapon });
 }
 static void ActionDown(int in, int a) {
+    if (a == ACT_GFX_MENU) return;             // (the graphics menu: PadFrame, everywhere)
     s_heldAction[in] = a;
     if (a == ACT_GOCODE_MENU) { GoCodeTrigger(true, in); return; }
     if (a == ACT_WEAPON_CYCLE || a == ACT_WEAPON_PREV) {   // the next weapon: 1, 2, 3, 4, 1 ... (previous: 4, 3, 2, 1, 4 ...)
@@ -895,7 +946,7 @@ static void ActionUp(int in) {
 }
 // a short press of an input that also has a long press: the action pressed and let go
 static void ActionTap(int a, int in) {
-    if (a == ACT_GOCODE_MENU) return;           // (a menu held for no time)
+    if (a == ACT_GOCODE_MENU || a == ACT_GFX_MENU) return;   // (a menu held for no time; the graphics menu: PadFrame)
     ActionDown(in, a);
     if (s_heldAction[in]) { s_heldAction[in] = 0; s_tapUps.push_back({ plat::TickCount() + 60, a }); }
 }
@@ -1059,6 +1110,7 @@ void PadFrame() {
     s_lastMicros = us;
     if (s_logUi) LogUiTree();
     HideDefunctButtons();
+    WatchSoloDialog();
     TextBoxKeyboard(s_boxClick.exchange(false));
 
     // back in the mission's view (with any input): the pointer back in the middle
@@ -1119,6 +1171,38 @@ void PadFrame() {
         bool pressed[IN_ALL];
         for (int i = 0; i < IN_ALL; i++) pressed[i] = Pressed(i);
         if (MenuPadCapture(s_pad.held, pressed)) { ReleaseMenu(); return; }
+    }
+
+    // the graphics menu (F9's): its input (GRAPHICS MENU, none by default) opens and closes it in a
+    // mission (not on the game's menus); while it is open the controller is its own: up/down choose, left/right change, A
+    // changes too, B or START close it (what was held when it opened is let go first)
+    {
+        bool toggle = false;
+        for (int i = 0; i < IN_COUNT; i++) if (Pressed(i) && (s_bind[i] == ACT_GFX_MENU || s_long[i] == ACT_GFX_MENU)) toggle = true;
+        if (toggle && GfxMenuAllowed()) {
+            if (!GfxMenuOpen()) {
+                if (GameInMission()) ReleaseMission(); else ReleaseMenu();
+                for (int i = 0; i < IN_ALL; i++) s_longWait[i] = false;
+            }
+            GfxMenuToggle();
+            return;
+        }
+        if (GfxMenuOpen()) {
+            static int navDir = -1; static DWORD navNext = 0;
+            int dir = -1;                                 // 0 up, 1 down, 2 left, 3 right
+            if (s_pad.held[IN_DUP] || s_pad.held[IN_LSUP]) dir = 0;
+            else if (s_pad.held[IN_DDOWN] || s_pad.held[IN_LSDOWN]) dir = 1;
+            else if (s_pad.held[IN_DLEFT] || s_pad.held[IN_LSLEFT]) dir = 2;
+            else if (s_pad.held[IN_DRIGHT] || s_pad.held[IN_LSRIGHT]) dir = 3;
+            if (dir < 0) navDir = -1;
+            else if (dir != navDir) { navDir = dir; navNext = now + 400; GfxMenuNav(dir); }
+            else if ((int)(now - navNext) >= 0) { navNext = now + 140; GfxMenuNav(dir); }
+            if (Pressed(IN_A)) GfxMenuNav(4);
+            if (Pressed(IN_B) || Pressed(IN_START)) GfxMenuNav(5);
+            if (Pressed(IN_LB)) GfxMenuNav(6);                   // (the shoulder buttons: its pages)
+            if (Pressed(IN_RB)) GfxMenuNav(7);
+            return;
+        }
     }
 
     // START's Esc (it pauses a mission) let go with START, also once the pause menu is up

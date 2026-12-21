@@ -3,7 +3,7 @@ CXXFLAGS = -Isrc/third_party/ffmpeg/include -Ithird_party/sdl3/include -O2 -msse
 LDFLAGS = -s -mwindows -static -static-libgcc -static-libstdc++ -T sherman.ld \
           -Wl,--image-base=0x400000 -Wl,--disable-dynamicbase -Wl,--disable-reloc-section -Wl,--enable-stdcall-fixup -Wl,-Map,build/sherman.map
 LIBS = -Lthird_party/sdl3/lib -lSDL3 -lsetupapi -limm32 -lversion -lcfgmgr32 -loleaut32 -lwinmm -lwsock32 -lole32 -ld3d11 -ldxgi -ldxguid -luuid -lgdi32 -luser32
-SRC = src/util.cpp src/renderer.cpp src/gpu.cpp src/gpu_d3d11.cpp src/gpu_gl.cpp src/ddraw.cpp src/d3d.cpp src/input.cpp src/registry.cpp src/voice.cpp src/camera.cpp src/cdaudio.cpp src/menu.cpp src/video.cpp src/dsound.cpp src/platform_win32.cpp src/gameapi.cpp src/gameapi_runtime.cpp src/gameapi_window.cpp src/gameapi_net.cpp src/gameapi_system.cpp src/gameapi_libs.cpp src/gamelib.cpp src/screenshot.cpp src/platform_sdl_window.cpp src/textdraw.cpp src/platform_win32_audio.cpp src/training.cpp src/wavefile.cpp src/gamepad.cpp src/enhance.cpp src/loader.cpp src/missionpack.cpp src/amstream.cpp \
+SRC = src/util.cpp src/renderer.cpp src/gpu.cpp src/gpu_d3d11.cpp src/gpu_gl.cpp src/ddraw.cpp src/d3d.cpp src/input.cpp src/registry.cpp src/voice.cpp src/camera.cpp src/cdaudio.cpp src/menu.cpp src/video.cpp src/dsound.cpp src/platform_win32.cpp src/gameapi.cpp src/gameapi_runtime.cpp src/gameapi_window.cpp src/gameapi_net.cpp src/gameapi_system.cpp src/gameapi_libs.cpp src/gamelib.cpp src/screenshot.cpp src/texanim.cpp src/mpfix.cpp src/platform_sdl_window.cpp src/textdraw.cpp src/platform_win32_audio.cpp src/training.cpp src/wavefile.cpp src/gamepad.cpp src/enhance.cpp src/loader.cpp src/missionpack.cpp src/amstream.cpp src/pixellight.cpp \
       src/recomp/rc_runtime.cpp src/recomp/rc_elf.cpp
 VERSION := $(shell sed -n 's/^#define SHERMAN_VERSION "\(.*\)"/\1/p' src/common.h)
 TOOL_VERSION := 1.0
@@ -33,16 +33,16 @@ UNPACK_O = $(patsubst src/third_party/%.c,build/unpack/%.o,$(UNPACK_C))
 build/unpack/%.o: src/third_party/%.c
 	mkdir -p $(dir $@)
 	i686-w64-mingw32-gcc -O2 -c $< -o $@
-$(SETUP): src/setup.cpp src/setup_core.cpp src/setup_core.h src/setup_recomp.cpp src/gameimage.h src/gogsetup.cpp src/gogsetup.h build/setup_res.o $(UNPACK_O) $(RECOMP_SRC) $(RECOMP_H)
-	$(CXX) -O2 -std=c++17 -Wall -Ibuild -Isrc -DSHERMAN_VERSION='"$(VERSION)"' src/setup.cpp src/setup_core.cpp src/setup_recomp.cpp $(RECOMP_SRC) src/gogsetup.cpp build/setup_res.o $(UNPACK_O) -o $@ -Wl,--large-address-aware -s -mwindows -static -static-libgcc -static-libstdc++ -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luuid -lmsimg32
+$(SETUP): src/setup.cpp src/setup_core.cpp src/setup_core.h src/discimage.cpp src/discimage.h src/setup_recomp.cpp src/gameimage.h src/gogsetup.cpp src/gogsetup.h build/setup_res.o $(UNPACK_O) $(RECOMP_SRC) $(RECOMP_H)
+	$(CXX) -O2 -std=c++17 -Wall -Ibuild -Isrc -DSHERMAN_VERSION='"$(VERSION)"' src/setup.cpp src/setup_core.cpp src/discimage.cpp src/setup_recomp.cpp $(RECOMP_SRC) src/gogsetup.cpp build/setup_res.o $(UNPACK_O) -o $@ -Wl,--large-address-aware -s -mwindows -static -static-libgcc -static-libstdc++ -lcomctl32 -lcomdlg32 -lshell32 -lole32 -luuid -lmsimg32
 
 # TextureTool.exe: RSB <-> BMP converter for texture packs
 build/texturetool_res.o: res/texturetool.rc res/setup.manifest res/sherman.ico
 	mkdir -p build
 	i686-w64-mingw32-windres -I res res/texturetool.rc -O coff -o $@
 TINF_O = build/unpack/tinf/tinflate.o build/unpack/tinf/tinfzlib.o build/unpack/tinf/adler32.o build/unpack/tinf/crc32.o
-$(TOOL): src/texturetool.cpp build/texturetool_res.o $(TINF_O)
-	$(CXX) -O2 -std=c++17 -Wall -DTOOL_VERSION='"$(TOOL_VERSION)"' src/texturetool.cpp build/texturetool_res.o $(TINF_O) -o $@ -s -mwindows -static -static-libgcc -static-libstdc++ -lcomdlg32 -lshell32 -lole32
+$(TOOL): src/texturetool.cpp src/texturetool_core.cpp src/texturetool.h build/texturetool_res.o $(TINF_O)
+	$(CXX) -O2 -std=c++17 -Wall -DTOOL_VERSION='"$(TOOL_VERSION)"' src/texturetool.cpp src/texturetool_core.cpp build/texturetool_res.o $(TINF_O) -o $@ -s -mwindows -static -static-libgcc -static-libstdc++ -lcomdlg32 -lshell32 -lole32
 
 # libsmacker (LGPL 2.1), the .smk film decoder, compiled as C
 build/smacker.o: src/third_party/libsmacker/smacker.c src/third_party/libsmacker/smacker.h
@@ -135,9 +135,9 @@ build/linux/unpack/%.o: src/third_party/%.c
 build/linux/sherman_icon.png: res/sherman.ico
 	mkdir -p build/linux
 	convert 'res/sherman.ico[7]' $@
-build/linux/sherman-setup: src/setup_linux.cpp src/setup_core.cpp src/setup_core.h src/setup_recomp.cpp src/gogsetup.cpp src/gogsetup.h src/gameimage.h \
+build/linux/sherman-setup: src/setup_linux.cpp src/setup_core.cpp src/setup_core.h src/discimage.cpp src/discimage.h src/setup_recomp.cpp src/gogsetup.cpp src/gogsetup.h src/gameimage.h \
                            build/linux/sherman_icon.png res/sherman_guy.bgra $(LSETUP_O) third_party/sdl3/linux-i686/libSDL3.a $(RECOMP_SRC) $(RECOMP_H)
-	$(LCXX) $(LCXXFLAGS) -fexceptions -Ibuild -DSHERMAN_VERSION='"$(VERSION)"' src/setup_linux.cpp src/setup_core.cpp src/setup_recomp.cpp $(RECOMP_SRC) src/gogsetup.cpp $(LSETUP_O) \
+	$(LCXX) $(LCXXFLAGS) -fexceptions -Ibuild -DSHERMAN_VERSION='"$(VERSION)"' src/setup_linux.cpp src/setup_core.cpp src/discimage.cpp src/setup_recomp.cpp $(RECOMP_SRC) src/gogsetup.cpp $(LSETUP_O) \
 	    -o $@ -no-pie -static-libstdc++ -static-libgcc -Lthird_party/sdl3/linux-i686 -lSDL3 -ldl -lpthread -lm
 	strip $@
 $(LSETUP_APP): build/linux/sherman-setup build/linux/Sherman build/linux/sherman_icon.png third_party/ffmpeg/linux-i686/libavcodec.so.61 $(TCC_LINUX)
@@ -157,3 +157,46 @@ $(LSETUP_APP): build/linux/sherman-setup build/linux/Sherman build/linux/sherman
 	    --runtime-file third_party/appimage/runtime-x86_64 build/linux/AppDir $@
 linux-setup: $(LSETUP_APP)
 .PHONY: linux-setup
+
+# ---- TextureTool for Linux (32-bit, as Sherman; SDL3 built in): make linux-texturetool
+LTOOL = build/TextureTool-v$(TOOL_VERSION)-Linux-x86
+LTOOL_TINF = build/linux/unpack/tinf/tinflate.o build/linux/unpack/tinf/tinfzlib.o build/linux/unpack/tinf/adler32.o build/linux/unpack/tinf/crc32.o
+$(LTOOL): src/texturetool_linux.cpp src/texturetool_core.cpp src/texturetool.h $(LTOOL_TINF) third_party/sdl3/linux-i686/libSDL3.a
+	$(LCXX) $(LCXXFLAGS) -DTOOL_VERSION='"$(TOOL_VERSION)"' src/texturetool_linux.cpp src/texturetool_core.cpp $(LTOOL_TINF) \
+	    -o $@ -no-pie -static-libstdc++ -static-libgcc -Lthird_party/sdl3/linux-i686 -lSDL3 -ldl -lpthread -lm
+	strip $@
+# ... as an AppImage (TextureTool-vX.X-Linux-x86.AppImage), as the setup is
+LTOOL_APP = $(LTOOL).AppImage
+$(LTOOL_APP): $(LTOOL) build/linux/sherman_icon.png
+	rm -rf build/linux/ToolDir
+	mkdir -p build/linux/ToolDir/usr/bin
+	cp $(LTOOL) build/linux/ToolDir/usr/bin/sherman-texturetool
+	cp build/linux/sherman_icon.png build/linux/ToolDir/sherman-texturetool.png
+	printf '#!/bin/sh\nexec "$$(dirname "$$(readlink -f "$$0")")/usr/bin/sherman-texturetool" "$$@"\n' > build/linux/ToolDir/AppRun
+	chmod 755 build/linux/ToolDir/AppRun
+	printf '[Desktop Entry]\nType=Application\nName=Sherman TextureTool\nExec=sherman-texturetool\nIcon=sherman-texturetool\nCategories=Graphics;\nTerminal=false\n' > build/linux/ToolDir/sherman-texturetool.desktop
+	rm -f $@
+	ARCH=x86_64 third_party/appimage/appimagetool-x86_64 --appimage-extract-and-run --no-appstream \
+	    --runtime-file third_party/appimage/runtime-x86_64 build/linux/ToolDir $@
+linux-texturetool: $(LTOOL_APP)
+.PHONY: linux-texturetool
+
+# ---- the release zips (GitHub takes no .AppImage): make release
+# Windows: the setup, TextureTool, README.txt and TinyCC's licences; Linux: the same with the
+# AppImages (the setup's, TextureTool's) in place of the Windows programs. Both go to build/release.
+REL = build/release
+# README.txt: dist/ here, the top of the folder in the source package
+README_TXT = $(firstword $(wildcard dist/README.txt) README.txt)
+RELWIN = $(REL)/Sherman-v$(VERSION)-Windows-x86_64.zip
+RELLIN = $(REL)/Sherman-v$(VERSION)-Linux-x86.zip
+release: all $(LSETUP_APP) $(LTOOL_APP)
+	rm -rf $(REL)/win $(REL)/lin $(RELWIN) $(RELLIN)
+	mkdir -p $(REL)/win/TinyCC $(REL)/lin/TinyCC
+	for d in win lin; do cp $(README_TXT) $(REL)/$$d/README.txt; \
+	  cp third_party/tinycc/COPYING third_party/tinycc/COPYING.GPL-2 third_party/tinycc/README.txt $(REL)/$$d/TinyCC/; done
+	cp $(SETUP) $(TOOL) $(REL)/win/
+	cp -p $(LSETUP_APP) $(LTOOL_APP) $(REL)/lin/ && chmod +x $(REL)/lin/*.AppImage
+	cd $(REL)/win && zip -qr -X ../$(notdir $(RELWIN)) .
+	cd $(REL)/lin && zip -qr -X ../$(notdir $(RELLIN)) .
+	@echo "release: $(RELWIN) $(RELLIN)"
+.PHONY: release

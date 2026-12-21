@@ -7,7 +7,7 @@
 //
 // Also usable without the window, as the Windows setup:
 //   Sherman-vX.XX-Linux-x86.AppImage --source <folder> --dest <folder> [--migrate] [--plans]
-//   [--eaglewatch [<Eagle Watch CD folder>]] [--ewmigrate] [--ewplans] [--language english|french|german]
+//   [--eaglewatch [<Eagle Watch CD folder, or its disc image>]] [--ewmigrate] [--ewplans] [--language english|french|german]
 #include "setup_core.h"
 #include <SDL3/SDL.h>
 #include <sys/stat.h>
@@ -233,7 +233,7 @@ static std::vector<std::string> Wrap(const Font& f, const std::string& s, float 
 }
 
 // ------------------------------------------------------------------ drawing: the controls
-static const SDL_Color kText = { 0, 0, 0, 255 }, kGrey = { 140, 140, 140, 255 }, kRed = { 200, 0, 0, 255 }, kGreen = { 0, 130, 0, 255 };
+static const SDL_Color kText = { 240, 240, 240, 255 }, kGrey = { 130, 130, 135, 255 }, kRed = { 255, 110, 110, 255 }, kGreen = { 110, 210, 110, 255 };
 static void Fill(float x, float y, float w, float h, SDL_Color c) { SDL_SetRenderDrawColor(s_ren, c.r, c.g, c.b, c.a); SDL_FRect r = { x * K, y * K, w * K, h * K }; SDL_RenderFillRect(s_ren, &r); }
 static void Frame(float x, float y, float w, float h, SDL_Color c) { SDL_SetRenderDrawColor(s_ren, c.r, c.g, c.b, c.a); SDL_FRect r = { x * K, y * K, w * K, h * K }; SDL_RenderRect(s_ren, &r); }
 static void Label(const Font& f, const std::string& s, float x, float y, SDL_Color c = kText) { DrawText(f, s, x * K, y * K, c); }
@@ -245,13 +245,13 @@ static bool s_down = false;                         // the button is held
 static int s_pressed = 0;                           // the control the button went down on
 static int s_clicked = 0;                           // the control clicked this frame
 static int s_focus = 0;                             // the text field typed into
-enum { ID_DST = 1, ID_DSTB, ID_SRC, ID_SRCB, ID_SRCI, ID_MIGRATE, ID_PLANS, ID_EW, ID_EWSRC, ID_EWB, ID_EWLANG, ID_EWSAVES, ID_EWPLANS, ID_BUILD, ID_CANCEL, ID_LANG0 };
+enum { ID_DST = 1, ID_DSTB, ID_SRC, ID_SRCB, ID_SRCI, ID_MIGRATE, ID_PLANS, ID_EW, ID_EWSRC, ID_EWB, ID_EWLANG, ID_EWSAVES, ID_EWPLANS, ID_BUILD, ID_CANCEL, ID_EWI, ID_LANG0 };
 
 static bool Button(int id, const std::string& text, Rect r, bool enabled, bool def = false) {
     bool hot = enabled && r.In(s_mx_, s_my_);
-    SDL_Color face = !enabled ? SDL_Color{ 238, 238, 238, 255 } : hot && s_down && s_pressed == id ? SDL_Color{ 204, 228, 247, 255 } : hot ? SDL_Color{ 229, 241, 251, 255 } : SDL_Color{ 253, 253, 253, 255 };
+    SDL_Color face = !enabled ? SDL_Color{ 52, 52, 56, 255 } : hot && s_down && s_pressed == id ? SDL_Color{ 0, 84, 153, 255 } : hot ? SDL_Color{ 78, 78, 84, 255 } : SDL_Color{ 64, 64, 69, 255 };
     Fill(r.x, r.y, r.w, r.h, face);
-    Frame(r.x, r.y, r.w, r.h, !enabled ? SDL_Color{ 204, 204, 204, 255 } : hot || def ? SDL_Color{ 0, 120, 215, 255 } : SDL_Color{ 173, 173, 173, 255 });
+    Frame(r.x, r.y, r.w, r.h, !enabled ? SDL_Color{ 70, 70, 75, 255 } : hot || def ? SDL_Color{ 0, 120, 215, 255 } : SDL_Color{ 100, 100, 106, 255 });
     if (def && enabled) Frame(r.x + 1, r.y + 1, r.w - 2, r.h - 2, SDL_Color{ 0, 120, 215, 255 });
     LabelCentred(s_font, text, r.x, r.y + (r.h - s_font.LineH() / K) / 2, r.w, enabled ? kText : kGrey);
     return enabled && s_clicked == id;
@@ -260,10 +260,10 @@ static bool Check(int id, const std::string& text, Rect r, bool& on, bool enable
     float bx = textLeft ? r.x + r.w - 15 : r.x, ty = r.y + (r.h - s_font.LineH() / K) / 2;
     float by = r.y + (r.h - 15) / 2;
     bool hot = enabled && r.In(s_mx_, s_my_);
-    Fill(bx, by, 15, 15, enabled ? SDL_Color{ 255, 255, 255, 255 } : SDL_Color{ 238, 238, 238, 255 });
-    Frame(bx, by, 15, 15, !enabled ? SDL_Color{ 204, 204, 204, 255 } : hot ? SDL_Color{ 0, 120, 215, 255 } : SDL_Color{ 51, 51, 51, 255 });
+    Fill(bx, by, 15, 15, enabled ? SDL_Color{ 32, 32, 35, 255 } : SDL_Color{ 48, 48, 52, 255 });
+    Frame(bx, by, 15, 15, !enabled ? SDL_Color{ 70, 70, 75, 255 } : hot ? SDL_Color{ 0, 120, 215, 255 } : SDL_Color{ 160, 160, 165, 255 });
     if (on) {                                       // the tick
-        SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);
+        SDL_SetRenderDrawColor(s_ren, 240, 240, 240, 255);
         for (float d = -0.8f; d <= 0.8f; d += 0.4f) {
             SDL_RenderLine(s_ren, (bx + 3) * K, (by + 7.5f + d) * K, (bx + 6.5f) * K, (by + 11 + d) * K);
             SDL_RenderLine(s_ren, (bx + 6.5f) * K, (by + 11 + d) * K, (bx + 12) * K, (by + 4 + d) * K);
@@ -281,8 +281,8 @@ static Field* FieldOf(int id) { return id == ID_DST ? &s_fields[0] : id == ID_SR
 static void TextField(int id, Rect r, bool enabled) {
     Field& f = *FieldOf(id);
     if (!enabled && s_focus == id) s_focus = 0;
-    Fill(r.x, r.y, r.w, r.h, enabled ? SDL_Color{ 255, 255, 255, 255 } : SDL_Color{ 240, 240, 240, 255 });
-    Frame(r.x, r.y, r.w, r.h, s_focus == id ? SDL_Color{ 0, 120, 215, 255 } : enabled ? SDL_Color{ 122, 122, 122, 255 } : SDL_Color{ 204, 204, 204, 255 });
+    Fill(r.x, r.y, r.w, r.h, enabled ? SDL_Color{ 32, 32, 35, 255 } : SDL_Color{ 48, 48, 52, 255 });
+    Frame(r.x, r.y, r.w, r.h, s_focus == id ? SDL_Color{ 0, 120, 215, 255 } : enabled ? SDL_Color{ 110, 110, 116, 255 } : SDL_Color{ 70, 70, 75, 255 });
     float inner = (r.w - 8) * K;
     if (f.caret > f.text.size()) f.caret = f.text.size();
     float cx = TextW(s_font, f.text.substr(0, f.caret)), tw = TextW(s_font, f.text);
@@ -294,7 +294,7 @@ static void TextField(int id, Rect r, bool enabled) {
     DrawText(s_font, f.text, (r.x + 4) * K - f.scroll, ty, enabled ? kText : kGrey);
     if (s_focus == id && (SDL_GetTicks() / 530) % 2 == 0) {
         float x = (r.x + 4) * K - f.scroll + cx;
-        SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);
+        SDL_SetRenderDrawColor(s_ren, 240, 240, 240, 255);
         SDL_RenderLine(s_ren, x, ty, x, ty + s_font.LineH());
     }
     SDL_SetRenderClipRect(s_ren, nullptr);
@@ -310,11 +310,16 @@ static void TextField(int id, Rect r, bool enabled) {
         f.caret = best;
     }
 }
-static void Group(float x, float y, float w, float h) { Frame(x, y, w, h, SDL_Color{ 220, 220, 220, 255 }); }
+static void Group(float x, float y, float w, float h) { Frame(x, y, w, h, SDL_Color{ 82, 82, 88, 255 }); }
 
 // ------------------------------------------------------------------ the window's logic (as setup.cpp's)
 static bool s_migrate = false, s_plans = false, s_ew = false, s_ewSaves = false, s_ewPlans = false;
-static int s_lang = 0; static bool s_langOpen = false;
+// the language (see setup.cpp): its own box under Eagle Watch's, listing the languages there are
+static int s_lang = 0; static bool s_langOpen = false;           // (s_lang: kSetupLanguages' index)
+static std::vector<int> s_langList;                              // the list's entries (kSetupLanguages' indexes)
+static const int kR6Y = 122, kEwY = 260, kLangY = 398;           // the tops of the Rainbow Six, Eagle Watch and language boxes
+static std::string s_r6Note = "Rainbow Six folder (with RainbowSix.exe), or the GOG installer of Rainbow Six:";
+static bool s_ewFolder = false;                  // (the Eagle Watch field: a CD folder, not a disc image)
 static bool s_ewFound = false, s_ewMedia = false, s_ewWasFound = false, s_ewWasMedia = false, s_langEnabled = true;
 static bool s_canMigrate = false, s_canPlans = false, s_canEwSaves = false, s_canEwPlans = false;
 static std::string s_ewNote, s_lastSrc = "\x01", s_lastEw = "\x01";
@@ -322,20 +327,32 @@ static std::string s_defaultDst;
 static void UpdateEagleWatch(bool srcChanged) {
     std::string src = s_fields[1].text;
     bool found = !src.empty() && SetupEagleWatchInstalledIn(src);
-    int ewLanguages = 0;
-    if (srcChanged && !src.empty()) {
-        std::string l = found ? SetupDetectEwLanguage(src, &ewLanguages) : SetupDetectLanguage(src);
-        for (int i = 0; i < 3; i++) if (l == kSetupLanguages[i]) s_lang = i;
+    // (see setup.cpp: what the Rainbow Six box holds, and the one language, a choice only among
+    // those this copy of Rainbow Six has text in, and Eagle Watch too when installed with it)
+    if (srcChanged) {
+        int kind = src.empty() ? 0 : SetupRainbowSixKind(src);
+        s_r6Note = kind == 1 ? "Rainbow Six v1.04 found." : kind == 2 ? "Rainbow Six v1.04 GOG installer found." :
+                   kind == 3 ? "This RainbowSix.exe cannot be used (it must be the unprotected v1.04)." :
+                   "Rainbow Six folder (with RainbowSix.exe), or the GOG installer of Rainbow Six:";
+        bool have[3]; SetupRainbowSixLanguages(src, have);
+        int ewLanguages = 3;
+        std::string l = src.empty() ? std::string() : found ? SetupDetectEwLanguage(src, &ewLanguages) : SetupDetectLanguage(src);
+        if (kind == 2) l = "english";
+        if (found && ewLanguages <= 1) for (int i = 0; i < 3; i++) have[i] = l == kSetupLanguages[i];
+        s_langList.clear();
+        for (int i = 0; i < 3; i++) if (have[i]) s_langList.push_back(i);
+        s_lang = s_langList.empty() ? 0 : s_langList[0];
+        for (int i : s_langList) if (l == kSetupLanguages[i]) s_lang = i;
     }
+    s_langEnabled = !s_langList.empty();       // (greyed only with no game found)
     if (found) {
         s_ewNote = "Eagle Watch found in the Rainbow Six folder.";
-        if (srcChanged) s_langEnabled = ewLanguages > 1;
         s_ewMedia = false;
         if (!s_ewWasFound) s_ew = true;
     } else {
-        bool media = SetupEagleWatchMedia(s_fields[2].text);
-        s_ewNote = media ? "Eagle Watch CD found." : "Eagle Watch CD, or a copy of it (optional):";
-        s_langEnabled = true;
+        bool folder = SetupEagleWatchMedia(s_fields[2].text), image = !folder && SetupEagleWatchImage(s_fields[2].text), media = folder || image;
+        s_ewNote = folder ? "Eagle Watch CD found." : image ? "Eagle Watch disc image found." : "Eagle Watch CD, a copy of it, or a disc image:";
+        s_ewFolder = folder;
         if (media && !s_ewWasMedia) s_ew = true;
         if (!media) s_ew = false;
         s_ewWasMedia = media; s_ewMedia = media;
@@ -345,7 +362,7 @@ static void UpdateEagleWatch(bool srcChanged) {
     s_canMigrate = !srcData.empty() && SetupHasCampaigns(srcData, ".cmp");
     s_canPlans = !srcData.empty() && SetupHasOwnPlans(srcData, false);
     bool on = (found || s_ewMedia) && s_ew;
-    std::string ewData = found ? srcData : (s_ewMedia ? sfs::Slash(sfs::FullPath(s_fields[2].text)) + "data\\" : std::string());
+    std::string ewData = found ? srcData : (s_ewMedia && s_ewFolder ? sfs::Slash(sfs::FullPath(s_fields[2].text)) + "data\\" : std::string());
     s_canEwSaves = on && !ewData.empty() && SetupHasCampaigns(ewData, ".mpc");
     s_canEwPlans = on && !ewData.empty() && SetupHasOwnPlans(ewData, true);
 }
@@ -405,8 +422,8 @@ static bool StatusKey(SDL_Keycode k) {
     return false;
 }
 static void StatusBox(Rect r) {
-    Fill(r.x, r.y, r.w, r.h, SDL_Color{ 240, 240, 240, 255 });
-    Frame(r.x, r.y, r.w, r.h, SDL_Color{ 171, 173, 179, 255 });
+    Fill(r.x, r.y, r.w, r.h, SDL_Color{ 32, 32, 35, 255 });
+    Frame(r.x, r.y, r.w, r.h, SDL_Color{ 110, 110, 116, 255 });
     std::vector<std::pair<std::string, int>> rows;   // (kind 0 text, 1 error, 2 done)
     float w = (r.w - 24) * K;
     for (auto& l : s_lines) for (auto& p : Wrap(s_font, l.first, w)) rows.push_back({ p, l.second ? 1 : 0 });
@@ -430,15 +447,20 @@ static void StatusBox(Rect r) {
         float bh = r.h * view / total; if (bh < 20) bh = 20;
         float by = r.y + (r.h - bh) * (s_scroll / maxScroll);
         s_barY = by; s_barH = bh;
-        Fill(r.x + r.w - 10, r.y + 1, 9, r.h - 2, SDL_Color{ 230, 230, 230, 255 });
-        Fill(r.x + r.w - 9, by + 1, 7, bh - 2, SDL_Color{ 192, 192, 192, 255 });
+        Fill(r.x + r.w - 10, r.y + 1, 9, r.h - 2, SDL_Color{ 48, 48, 52, 255 });
+        Fill(r.x + r.w - 9, by + 1, 7, bh - 2, SDL_Color{ 110, 110, 116, 255 });
     }
     if (r.In(s_mx_, s_my_)) s_hoverStatus = true;
 }
 
 // ------------------------------------------------------------------ the window
+static void ChooseDiscImage() {
+    static const SDL_DialogFileFilter filters[] = { { "Disc images (.cue, .bin, .iso)", "cue;bin;img;iso" }, { "All files", "*" } };
+    SDL_ShowOpenFileDialog(OnChosen, (void*)(intptr_t)ID_EWSRC, s_win, filters, 2, nullptr, false);
+}
+
 static SDL_Texture* s_artTex = nullptr; static int s_artW = 0, s_artH = 0;
-static const int kArtBottom = 380, kArtLeft = 16;
+static const int kArtBottom = 438, kArtLeft = 16;   // (the picture ends where the Eagle Watch section does)
 
 static void StartInstall() {
     s_opt.src = s_fields[1].text; s_opt.dst = s_fields[0].text; s_opt.defaultDst = s_defaultDst;
@@ -446,7 +468,7 @@ static void StartInstall() {
     bool ewEnabled = s_ewFound || s_ewMedia;
     s_opt.ew = ewEnabled && s_ew; s_opt.ewSaves = s_opt.ew && s_ewSaves && s_canEwSaves; s_opt.ewPlans = s_opt.ew && s_ewPlans && s_canEwPlans;
     s_opt.ewDir = s_ewFound ? "" : s_fields[2].text;
-    s_opt.language = s_langEnabled ? kSetupLanguages[s_lang] : "";
+    s_opt.language = s_langList.empty() ? "" : kSetupLanguages[s_lang];
     s_busy = true; s_failed = false; s_doneLine = false; s_follow = true;
     { std::lock_guard<std::mutex> l(s_mx); s_lines.clear(); s_pending.clear(); }
     s_pDone = 0; s_pTotal = 0; s_finished = -1;
@@ -458,7 +480,7 @@ static void DrawWindow() {
     const int W = 16 + s_artW + 16 + 498 + 16, L = 16 + s_artW + 16, R = W - 16, IL = L + 10, IR = R - 10;
     const int kStatusTop = kArtBottom + 8, kStatusH = 156, kButtonsTop = kStatusTop + kStatusH + 14;
     bool idle = !s_busy && !s_installed;
-    SDL_SetRenderDrawColor(s_ren, 240, 240, 240, 255);
+    SDL_SetRenderDrawColor(s_ren, 45, 45, 48, 255);
     SDL_RenderClear(s_ren);
     if (s_artTex) { SDL_FRect d = { (float)kArtLeft * K, (float)(kArtBottom - s_artH) * K, s_artW * K, s_artH * K }; SDL_RenderTexture(s_ren, s_artTex, nullptr, &d); }
     {
@@ -472,22 +494,26 @@ static void DrawWindow() {
     TextField(ID_DST, { (float)IL, y + 32.f, (float)(IR - 100 - IL), 24 }, idle);
     if (Button(ID_DSTB, "Browse...", { IR - 90.f, y + 31.f, 90, 26 }, idle)) ChooseFolder(0, s_fields[0].text);
     // Rainbow Six
-    y = 122;
-    Group(L, y, R - L, 120);
+    // (laid out as the Eagle Watch section: what was found, the folder or the installer, the
+    // migrate boxes)
+    static const char* langs[3] = { "English", "French", "German" };
+    bool langOn = idle && s_langEnabled;
+    y = kR6Y;
+    Group(L, y, R - L, 130);
     LabelCentred(s_title, "Tom Clancy's Rainbow Six v1.04", IL, y + 10, IR - IL);
-    Label(s_font, "Rainbow Six folder (with RainbowSix.exe), or the GOG installer of Rainbow Six:", IL, y + 42);
-    TextField(ID_SRC, { (float)IL, y + 62.f, (float)(IR - 200 - IL), 24 }, idle);
-    if (Button(ID_SRCB, "Browse...", { IR - 190.f, y + 61.f, 90, 26 }, idle)) ChooseFolder(1, s_fields[1].text);
-    if (Button(ID_SRCI, "Installer...", { IR - 90.f, y + 61.f, 90, 26 }, idle)) ChooseInstaller();
+    Label(s_font, s_r6Note, IL, y + 45, idle ? kText : kGrey);
+    TextField(ID_SRC, { (float)IL, y + 68.f, (float)(IR - 200 - IL), 24 }, idle);
+    if (Button(ID_SRCB, "Browse...", { IR - 190.f, y + 67.f, 90, 26 }, idle)) ChooseFolder(1, s_fields[1].text);
+    if (Button(ID_SRCI, "Installer...", { IR - 90.f, y + 67.f, 90, 26 }, idle)) ChooseInstaller();
     if (!s_canMigrate) s_migrate = false;
     if (!s_canPlans) s_plans = false;
     if (!s_canEwSaves) s_ewSaves = false;
     if (!s_canEwPlans) s_ewPlans = false;
-    Check(ID_MIGRATE, "Migrate saved campaigns", { (float)IL, y + 92.f, (IR - IL) / 2.f - 8, 22 }, s_migrate, idle && s_canMigrate);
-    Check(ID_PLANS, "Migrate custom plans", { IL + (IR - IL) / 2.f, y + 92.f, (IR - IL) / 2.f, 22 }, s_plans, idle && s_canPlans);
+    Check(ID_MIGRATE, "Migrate saved campaigns", { (float)IL, y + 98.f, (IR - IL) / 2.f - 8, 22 }, s_migrate, idle && s_canMigrate);
+    Check(ID_PLANS, "Migrate custom plans", { IL + (IR - IL) / 2.f, y + 98.f, (IR - IL) / 2.f, 22 }, s_plans, idle && s_canPlans);
     // Eagle Watch
-    y = 250;
-    Group(L, y, R - L, kStatusTop - 8 - y);
+    y = kEwY;
+    Group(L, y, R - L, 130);
     LabelCentred(s_title, "Mission Pack: Eagle Watch (Optional)", IL, y + 10, IR - IL);
     {   // (cut short where the tick box begins, as Windows' own label is)
         SDL_Rect clip = { (int)(IL * K), (int)((y + 40) * K), (int)((IR - 180 - IL) * K), (int)(30 * K) };
@@ -497,26 +523,31 @@ static void DrawWindow() {
     }
     bool ewEnabled = idle && (s_ewFound || s_ewMedia);
     if (Check(ID_EW, "Install Eagle Watch", { IR - 170.f, y + 42.f, 170, 22 }, s_ew, ewEnabled, true)) UpdateEagleWatch(false);
-    TextField(ID_EWSRC, { (float)IL, y + 68.f, (float)(IR - 230 - IL), 24 }, idle && !s_ewFound);
-    if (Button(ID_EWB, "Browse...", { IR - 220.f, y + 67.f, 90, 26 }, idle && !s_ewFound)) ChooseFolder(2, s_fields[2].text);
-    static const char* langs[3] = { "English", "French", "German" };
-    bool langOn = idle && s_langEnabled;
-    Rect lr = { IR - 120.f, y + 68.f, 120, 24 };
-    if (Button(ID_EWLANG, langs[s_lang], lr, langOn)) s_langOpen = !s_langOpen;
-    {   // the list's arrow
-        float ax = lr.x + lr.w - 14, ay = lr.y + lr.h / 2 - 2;
-        SDL_SetRenderDrawColor(s_ren, langOn ? 0 : 160, langOn ? 0 : 160, langOn ? 0 : 160, 255);
+    // (the folder, or a disc image: as the Rainbow Six row's folder and installer)
+    TextField(ID_EWSRC, { (float)IL, y + 68.f, (float)(IR - 200 - IL), 24 }, idle && !s_ewFound);
+    if (Button(ID_EWB, "Browse...", { IR - 190.f, y + 67.f, 90, 26 }, idle && !s_ewFound)) ChooseFolder(2, s_fields[2].text);
+    if (Button(ID_EWI, "Disc Image...", { IR - 90.f, y + 67.f, 90, 26 }, idle && !s_ewFound)) ChooseDiscImage();
+    Check(ID_EWSAVES, "Migrate saved campaigns", { (float)IL, y + 98.f, (IR - IL) / 2.f - 8, 22 }, s_ewSaves, idle && s_canEwSaves);
+    Check(ID_EWPLANS, "Migrate custom plans", { IL + (IR - IL) / 2.f, y + 98.f, (IR - IL) / 2.f, 22 }, s_ewPlans, idle && s_canEwPlans);
+    // the language, for both games: its own thin box (down to where the picture ends)
+    y = kLangY;
+    Group(L, y, R - L, kStatusTop - 8 - y);
+    {
+        Rect lr = { IR - 120.f, y + 8.f, 120, 24 };
+        const char* t = "Available Languages:";
+        Label(s_font, t, lr.x - 8 - TextW(s_font, t) / K, lr.y + (lr.h - s_font.LineH() / K) / 2, langOn ? kText : kGrey);
+        if (Button(ID_EWLANG, langs[s_lang], lr, langOn)) s_langOpen = !s_langOpen;
+        float ax = lr.x + lr.w - 14, ay = lr.y + lr.h / 2 - 2;      // (the list's arrow)
+        SDL_SetRenderDrawColor(s_ren, langOn ? 240 : 110, langOn ? 240 : 110, langOn ? 240 : 110, 255);
         for (int i = 0; i < 4; i++) SDL_RenderLine(s_ren, (ax - 4 + i) * K, (ay + i) * K, (ax + 4 - i) * K, (ay + i) * K);
     }
-    Check(ID_EWSAVES, "Migrate Eagle Watch campaigns", { (float)IL, y + 98.f, (IR - IL) / 2.f - 8, 22 }, s_ewSaves, idle && s_canEwSaves);
-    Check(ID_EWPLANS, "Migrate Eagle Watch custom plans", { IL + (IR - IL) / 2.f, y + 98.f, (IR - IL) / 2.f, 22 }, s_ewPlans, idle && s_canEwPlans);
     // the message box, the progress bar, the buttons
     s_hoverStatus = false;
     StatusBox({ 16, (float)kStatusTop, (float)(W - 32), (float)kStatusH });
     {
         Rect pr = { 16, kButtonsTop + 6.f, (float)((R - 190) - 24 - 16), 16 };
-        Frame(pr.x, pr.y, pr.w, pr.h, SDL_Color{ 188, 188, 188, 255 });
-        Fill(pr.x + 1, pr.y + 1, pr.w - 2, pr.h - 2, SDL_Color{ 230, 230, 230, 255 });
+        Frame(pr.x, pr.y, pr.w, pr.h, SDL_Color{ 100, 100, 106, 255 });
+        Fill(pr.x + 1, pr.y + 1, pr.w - 2, pr.h - 2, SDL_Color{ 32, 32, 35, 255 });
         float frac = s_failed ? 1.0f : s_busy && s_pTotal > 0 ? (float)s_pDone / s_pTotal : 0.0f;
         if (frac > 1) frac = 1;
         if (frac > 0) Fill(pr.x + 1, pr.y + 1, (pr.w - 2) * frac, pr.h - 2, s_failed ? SDL_Color{ 204, 0, 0, 255 } : SDL_Color{ 0, 120, 215, 255 });
@@ -525,16 +556,18 @@ static void DrawWindow() {
     if (Button(ID_CANCEL, s_installed ? "Close" : "Cancel", { R - 90.f, (float)kButtonsTop, 90, 28 }, !s_busy, s_installed)) {
         SDL_Event q = {}; q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q);
     }
-    // the language list, over everything
+    // the language list, over everything (the languages there are)
     if (s_langOpen && langOn) {
-        for (int i = 0; i < 3; i++) {
+        Rect lr = { IR - 120.f, kLangY + 8.f, 120, 24 };
+        int n = (int)s_langList.size();
+        for (int i = 0; i < n; i++) {
             Rect r = { lr.x, lr.y + lr.h + i * 24.f, lr.w, 24 };
             bool hot = r.In(s_mx_, s_my_);
-            Fill(r.x, r.y, r.w, r.h, hot ? SDL_Color{ 0, 120, 215, 255 } : SDL_Color{ 255, 255, 255, 255 });
-            Label(s_font, langs[i], r.x + 6, r.y + (r.h - s_font.LineH() / K) / 2, hot ? SDL_Color{ 255, 255, 255, 255 } : kText);
-            if (s_clicked == ID_LANG0 + i) { s_lang = i; s_langOpen = false; }
+            Fill(r.x, r.y, r.w, r.h, hot ? SDL_Color{ 0, 120, 215, 255 } : SDL_Color{ 40, 40, 44, 255 });
+            Label(s_font, langs[s_langList[i]], r.x + 6, r.y + (r.h - s_font.LineH() / K) / 2, hot ? SDL_Color{ 255, 255, 255, 255 } : kText);
+            if (s_clicked == ID_LANG0 + i) { s_lang = s_langList[i]; s_langOpen = false; }
         }
-        Frame(lr.x, lr.y + lr.h, lr.w, 72, SDL_Color{ 122, 122, 122, 255 });
+        Frame(lr.x, lr.y + lr.h, lr.w, 24.f * n, SDL_Color{ 110, 110, 116, 255 });
     } else s_langOpen = false;
     SDL_RenderPresent(s_ren);
 }
@@ -544,15 +577,17 @@ static int HitTest(float x, float y) {
     const int W = 16 + s_artW + 16 + 498 + 16, L = 16 + s_artW + 16, R = W - 16, IL = L + 10, IR = R - 10;
     const int kButtonsTop = kArtBottom + 8 + 156 + 14;
     if (s_langOpen) {
-        for (int i = 0; i < 3; i++) if (Rect{ IR - 120.f, 250 + 68.f + 24 + i * 24.f, 120, 24 }.In(x, y)) return ID_LANG0 + i;
+        float top = kLangY + 8.f + 24;
+        for (int i = 0; i < (int)s_langList.size(); i++) if (Rect{ IR - 120.f, top + i * 24.f, 120, 24 }.In(x, y)) return ID_LANG0 + i;
     }
+    const float r6 = kR6Y, ew = kEwY;               // (as DrawWindow lays them out)
     struct { int id; Rect r; } all[] = {
         { ID_DST, { (float)IL, 82, (float)(IR - 100 - IL), 24 } }, { ID_DSTB, { IR - 90.f, 81, 90, 26 } },
-        { ID_SRC, { (float)IL, 184, (float)(IR - 200 - IL), 24 } }, { ID_SRCB, { IR - 190.f, 183, 90, 26 } }, { ID_SRCI, { IR - 90.f, 183, 90, 26 } },
-        { ID_MIGRATE, { (float)IL, 214, (IR - IL) / 2.f - 8, 22 } }, { ID_PLANS, { IL + (IR - IL) / 2.f, 214, (IR - IL) / 2.f, 22 } },
-        { ID_EW, { IR - 170.f, 292, 170, 22 } }, { ID_EWSRC, { (float)IL, 318, (float)(IR - 230 - IL), 24 } }, { ID_EWB, { IR - 220.f, 317, 90, 26 } },
-        { ID_EWLANG, { IR - 120.f, 318, 120, 24 } },
-        { ID_EWSAVES, { (float)IL, 348, (IR - IL) / 2.f - 8, 22 } }, { ID_EWPLANS, { IL + (IR - IL) / 2.f, 348, (IR - IL) / 2.f, 22 } },
+        { ID_SRC, { (float)IL, r6 + 68, (float)(IR - 200 - IL), 24 } }, { ID_SRCB, { IR - 190.f, r6 + 67, 90, 26 } }, { ID_SRCI, { IR - 90.f, r6 + 67, 90, 26 } },
+        { ID_MIGRATE, { (float)IL, r6 + 98, (IR - IL) / 2.f - 8, 22 } }, { ID_PLANS, { IL + (IR - IL) / 2.f, r6 + 98, (IR - IL) / 2.f, 22 } },
+        { ID_EW, { IR - 170.f, ew + 42, 170, 22 } }, { ID_EWSRC, { (float)IL, ew + 68, (float)(IR - 200 - IL), 24 } }, { ID_EWB, { IR - 190.f, ew + 67, 90, 26 } },
+        { ID_EWI, { IR - 90.f, ew + 67, 90, 26 } }, { ID_EWLANG, { IR - 120.f, kLangY + 8.f, 120, 24 } },
+        { ID_EWSAVES, { (float)IL, ew + 98, (IR - IL) / 2.f - 8, 22 } }, { ID_EWPLANS, { IL + (IR - IL) / 2.f, ew + 98, (IR - IL) / 2.f, 22 } },
         { ID_BUILD, { R - 190.f, (float)kButtonsTop, 90, 28 } }, { ID_CANCEL, { R - 90.f, (float)kButtonsTop, 90, 28 } },
     };
     for (auto& a : all) if (a.r.In(x, y)) return a.id;
@@ -703,6 +738,7 @@ int main(int argc, char** argv) {
                     int field = e.user.code;
                     if (p) {
                         if (field == ID_SRC) { s_fields[1].text = p; UpdateEagleWatch(true); }
+                        else if (field == ID_EWSRC) { s_fields[2].text = p; s_fields[2].caret = s_fields[2].text.size(); UpdateEagleWatch(false); }
                         else if (field >= 0 && field < 3) { s_fields[field].text = p; s_fields[field].caret = s_fields[field].text.size(); UpdateEagleWatch(field == 1); }
                         SDL_free(p);
                     }

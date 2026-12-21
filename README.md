@@ -29,9 +29,9 @@ testing. If you don't like the idea of a program written with AI, Sherman may no
 
 | | |
 |---|---|
-| **Windows 10/11** | [Sherman-v1.0-Windows-x86_64.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.0/Sherman-v1.0-Windows-x86_64.zip) (setup, TextureTool and readme) |
-| **Linux / SteamOS** | [Sherman-v1.0-Linux-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.0/Sherman-v1.0-Linux-x86.zip) (the setup, an AppImage) |
-| **Source code** | [Sherman-v1.0-source.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.0/Sherman-v1.0-source.zip) (also this repository) |
+| **Windows 10/11** | [Sherman-v1.1-Windows-x86_64.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.1/Sherman-v1.1-Windows-x86_64.zip) (setup, TextureTool and readme) |
+| **Linux / SteamOS** | [Sherman-v1.1-Linux-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.1/Sherman-v1.1-Linux-x86.zip) (the setup, an AppImage) |
+| **Source code** | [Sherman-v1.1-source.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.1/Sherman-v1.1-source.zip) (also this repository) |
 
 All releases: [Releases](https://github.com/urbangangsta101/Sherman/releases)
 
@@ -46,6 +46,22 @@ Extract a pack into your Sherman folder, then turn on **Options > ADVANCED > ALT
 
 The packs work only with Sherman and a copy of the game of your own.
 
+### Old skool mod packs
+
+Two classic 1998 weapon mods, repackaged with simple installers for **Sherman v1.1 or later**: each
+zip holds an installer for Windows (.exe) and one for Linux and the Steam Deck (.AppImage). To change
+your options later, run the installer again.
+
+| Mod | What it adds | |
+|---|---|---|
+| **Nato v1.10** | 45 new weapons, plus multiplayer and co-op maps, game modes and sounds | [Download](https://github.com/urbangangsta101/Sherman/releases/download/Old-skool-mod-packs/Nato.v1.10.for.Sherman.zip) (7 MB) |
+| **Bean 2-5** | 40 new weapons | [Download](https://github.com/urbangangsta101/Sherman/releases/download/Old-skool-mod-packs/Bean.2-5.for.Sherman.zip) (4 MB) |
+
+For multiplayer, everyone in the game needs the same mod. Credits, what each mod contains and
+what was fixed in them are on the [Old skool mod packs](https://github.com/urbangangsta101/Sherman/releases/tag/Old-skool-mod-packs)
+release page. These are fan mods by their original authors; they are not made or supported by
+Red Storm Entertainment.
+
 ## Features
 
 - **The whole game recompiled.** The setup turns the game's x86 code into C and compiles it for
@@ -59,18 +75,23 @@ The packs work only with Sherman and a copy of the game of your own.
 - **Any resolution, widescreen.** Missions fill a widescreen with a wider view (Hor+). Menus, films and the HUD
   keep their original shape. You can play borderless or windowed, with VSync and a frame-rate limit.
 - **Better pictures.** You get MSAA, anisotropic filtering, a water shader, a sky dome with smoothed gradients,
-  unlimited draw distance and characters at full detail.
+  pixel lighting from each map's lamps and windows, unlimited draw distance and characters at full detail.
+- **A graphics menu in missions.** Press F9 to change the graphics, display, controls and sound settings
+  while you play, with the resolution, renderer and frame rate shown.
 - **Controllers and the Steam Deck.** Gamepads are supported, with rumble, remappable buttons, the GOCODE MENU, and the Deck's
   on-screen keyboard for text boxes. There are also MODERN and CLASSIC key presets, raw mouse input and mouse smoothing.
 - **Settings in one place.** An ADVANCED page on the Options screen, and Sherman.ini in the Sherman folder
   (no registry), so the folder can be moved or copied anywhere.
-- **Sound and films.** Sherman has its own sound mixer, CD-music player and film player (FFmpeg), and multiplayer voice
-  compression works on today's installs.
-- **Mods.** Replacement textures and films (ALT. ASSETS), and **TextureTool v1.0** to make texture packs.
+- **Sound and films.** Sherman has its own sound mixer, with surround sound on 4, 5.1 and 7.1 speakers, a CD-music
+  player and a film player (FFmpeg). Multiplayer voice compression works on today's installs.
+- **Multiplayer.** Join by address on a local network or the internet, with Windows, Linux and the Steam Deck
+  playing together.
+- **Mods.** Mods made for the original game (weapons, maps, sounds) go in the mods folder and leave the game's own
+  files alone. Replacement textures and films work the same way, with **TextureTool v1.0** to make texture packs.
 
 ## Installing
 
-**Windows:** unzip, run `Sherman-v1.0-Windows-x86_64.exe`, choose your Rainbow Six folder (or the GOG
+**Windows:** unzip, run `Sherman-v1.1-Windows-x86_64.exe`, choose your Rainbow Six folder (or the GOG
 installer) and click **Build**. Then run `Sherman.exe` in the new folder.
 
 **Linux / SteamOS** (on a Steam Deck, in Desktop Mode): unzip, make the AppImage executable, open it, and do the same. Run
@@ -83,7 +104,7 @@ settings and the texture-pack guide are in [README.txt](README.txt).
 ## Building from source
 
 The Windows build uses MinGW-w64 (i686). The Linux build uses g++ with `-m32`. See the
-[Makefile](Makefile) and [docs](docs).
+[developer notes](docs/Development.md), the [Makefile](Makefile) and [docs](docs).
 
 ```
 make all          # Sherman.exe, the Windows setup and TextureTool

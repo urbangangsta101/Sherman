@@ -71,6 +71,8 @@ struct RState {
     bool  skyGradient = false;             // a painted sky gradient by height above the horizon (see SkyGradientUV)
     float skyG[12] = {};                   // world up, x, z in view space; w: steepness, half a texel, 0
     bool  water = false;                   // WATER: SHADER (see WaterShade): parameters in waterP
+    // PIXEL LIGHTING (pixellight.cpp)
+    bool  pixelLight = false;              // the vertex colours scaled pixel by pixel by the lights (see PixelLight)
     float waterP[24] = {};                 // [3] time, [7] ripple strength, [11] ripples per texture repeat
     // lighting (unlit vertices)
     bool  lighting = false;
@@ -122,6 +124,7 @@ public:
     // The mission layout last shown (3D area of the game image -> screen), for the mouse
     bool FillLayout(RECT& area, double& scale) const { area = m_fillA; scale = m_fillS; return m_fillActive; }
     bool WideSceneShown() const { return m_wideScene; }     // the last picture was the widescreen 3D view (and the game's 2D over it)
+    bool MissionViewShown() const { return m_missionView; } // the last picture was a mission's 3D view (in any layout), not a menu
     void ResolveScene();
     static float HudFactor();
     void SetMenuOverlay(GpuTex* t) { m_menuOverlay = t; }
@@ -139,6 +142,9 @@ public:
     // where the game put it (game pixels; it can be outside the game's 640x480)
     void SetGamePointerImage(const uint32_t* rgba, int w, int h);
     void SetGamePointer(bool on, const RECT& at) { m_gpOn = on; m_gpAt = at; }
+    bool GamePointerByGame() const { return m_gpOn; }
+    // a pointer Sherman draws itself at a place in game pixels (gamepad.cpp: a dialog the game gives none)
+    void ForcePointer(bool on, int gx, int gy) { m_forceOn = on; m_forceX = gx; m_forceY = gy; }
     bool GamePointerShown() const { return m_gpShown; }     // drawn by Sherman in the last picture
     void DrawGamePointer(double ax, double ay, double sx, double sy);
     RECT& VideoDst() { return m_videoDst; }
@@ -176,7 +182,9 @@ private:
     GpuTex m_outTex;
     int m_hudTop = 0, m_hudBottom = 0;                        // see Surface::hudTop
     GpuTex m_gpTex; bool m_gpOn = false; RECT m_gpAt = {};    // see SetGamePointer
+    bool m_forceOn = false; int m_forceX = 0, m_forceY = 0;   // see ForcePointer
     bool m_wideScene = false, m_gpShown = false;
+    volatile bool m_missionView = false;
     GpuTex* m_videoOverlay = nullptr; RECT m_videoDst = {}; float m_videoUV[4] = { 0, 0, 1, 1 }; int m_videoMode = 0;   // a film's full-resolution picture, and where the game puts the film
     GpuTex* m_goTex = nullptr; GpuTex* m_goCursor = nullptr;
     int m_goW = 0, m_goH = 0; bool m_goPtr = false; float m_goPx = 0, m_goPy = 0;

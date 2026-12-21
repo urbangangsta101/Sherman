@@ -46,11 +46,21 @@ static bool RunWasapi(plat::AudioFill MixInto, const std::atomic<bool>* stopFlag
         FAILED(ac->SetEventHandle(ev)) || FAILED(ac->GetService(kIID_IAudioRenderClient, (void**)&rc))) { cleanup(); return false; }
     UINT32 bufFrames = 0; ac->GetBufferSize(&bufFrames);
     int rate = (int)mf->nSamplesPerSec, chs = mf->nChannels;
-    Log("sound: Sherman's mixer -> WASAPI shared output, %d Hz, %d channel(s), %s, buffer %u frames", rate, chs, isFloat ? "float" : "16-bit", bufFrames);
+    // surround ([Audio] Speakers=Surround, an output of 4, 6 or 8 channels): the mix in the output's
+    // own channels; otherwise stereo, into its first two
+    uint32_t mask = mf->wFormatTag == WAVE_FORMAT_EXTENSIBLE ? (uint32_t)((WAVEFORMATEXTENSIBLE*)mf)->dwChannelMask : 0;
+    if (!mask) mask = chs == 4 ? 0x33 : chs == 6 ? 0x3F : chs == 8 ? 0x63F : 0;
+    int popcount = 0; for (uint32_t m = mask; m; m &= m - 1) popcount++;
+    const int speakersSetting = g_cfg.speakers;
+    const bool surround = speakersSetting == 0 && (chs == 4 || chs == 6 || chs == 8) && popcount == chs;
+    const int mixCh = surround ? chs : 2;
+    Log("sound: Sherman's mixer -> WASAPI shared output, %d Hz, %d channel(s)%s, %s, buffer %u frames", rate, chs,
+        surround ? " (surround)" : chs > 2 ? (speakersSetting ? " (stereo: [Audio] Speakers=Stereo)" : " (stereo: its speakers not known)") : "", isFloat ? "float" : "16-bit", bufFrames);
     std::vector<float> mix;
     if (FAILED(ac->Start())) { cleanup(); return false; }
     started = true;
     while (!*stopFlag) {
+        if (g_cfg.speakers != speakersSetting) { Log("sound: SPEAKERS changed: the output opened again"); cleanup(); return true; }
         if (WaitForSingleObject(ev, 200) != WAIT_OBJECT_0) continue;
         UINT32 pad = 0;
         if (FAILED(ac->GetCurrentPadding(&pad))) { Log("sound: output device lost"); cleanup(); return true; }
@@ -58,8 +68,14 @@ static bool RunWasapi(plat::AudioFill MixInto, const std::atomic<bool>* stopFlag
         if (!n) continue;
         BYTE* p = nullptr;
         if (FAILED(rc->GetBuffer(n, &p))) continue;
-        mix.resize((size_t)n * 2);
-        MixInto(mix.data(), (int)n, rate);
+        mix.resize((size_t)n * mixCh);
+        MixInto(mix.data(), (int)n, rate, mixCh, surround ? mask : 0x3);
+        if (surround) {
+            for (UINT32 k = 0; k < n * (UINT32)chs; k++) {
+                float v = Clip(mix[k]);
+                if (isFloat) ((float*)p)[k] = v; else ((int16_t*)p)[k] = (int16_t)(v * 32767.0f);
+            }
+        } else
         for (UINT32 i = 0; i < n; i++) {
             float l = Clip(mix[i * 2]), r = Clip(mix[i * 2 + 1]);
             for (int c = 0; c < chs; c++) {
@@ -94,7 +110,7 @@ static bool RunWaveOut(plat::AudioFill MixInto, const std::atomic<bool>* stopFla
         bool wrote = false;
         for (int i = 0; i < nbuf; i++) {
             if (!(hdr[i].dwFlags & WHDR_DONE)) continue;
-            MixInto(mix.data(), block, rate);
+            MixInto(mix.data(), block, rate, 2, 0x3);
             for (int k = 0; k < block * 2; k++) pcm[i][k] = (int16_t)(Clip(mix[k]) * 32767.0f);
             hdr[i].dwFlags &= ~WHDR_DONE;
             waveOutWrite(wo, &hdr[i], sizeof(WAVEHDR));

@@ -10,6 +10,8 @@
 #include <mutex>
 #include <atomic>
 #include <set>
+#include <map>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -221,8 +223,59 @@ static void ToFindData(const plat::FindEntry& e, LPWIN32_FIND_DATAA d) {
     d->nFileSizeHigh = (DWORD)(e.size >> 32); d->nFileSizeLow = (DWORD)e.size;
     strncpy(d->cFileName, e.name.c_str(), MAX_PATH - 1);
 }
+// USE ALTERNATIVE ASSETS: a listing of a folder in the game's data, with the files in the same
+// folder of mods added (missionpack.cpp: ModFindPattern). The game's own files first, as they
+// always came (the game numbers some things by that order); a file mods replaces stays in its
+// place with the mods file's size and times; then the files only mods has, by name.
+std::string ModFindPattern(const std::string& pattern);
+static bool ListAll(const std::string& pat, std::vector<plat::FindEntry>& out, uint32_t& err) {
+    plat::FindEntry e; err = 0;
+    plat::Find* f = plat::FindFirst(pat, e, err);
+    if (!f) return false;
+    do out.push_back(e); while (plat::FindNext(f, e, err));
+    plat::FindClose(f);
+    return true;
+}
+static bool ModMerge(const char* pat, std::vector<plat::FindEntry>& base) {
+    std::string mp = ModFindPattern(pat);
+    if (mp.empty()) return false;
+    std::vector<plat::FindEntry> mods; uint32_t err = 0;
+    if (!ListAll(mp, mods, err) || mods.empty()) return false;
+    auto up = [](std::string a) { for (auto& c : a) c = (char)toupper((unsigned char)c); return a; };
+    std::map<std::string, size_t> at;
+    for (size_t i = 0; i < base.size(); i++) at[up(base[i].name)] = i;
+    std::vector<plat::FindEntry> added;
+    for (auto& m : mods) {
+        if (m.name == "." || m.name == "..") continue;
+        auto it = at.find(up(m.name));
+        if (it != at.end()) {
+            plat::FindEntry& b = base[it->second];
+            if (!b.dir && !m.dir) { b.size = m.size; b.created = m.created; b.accessed = m.accessed; b.written = m.written; }
+        } else added.push_back(m);
+    }
+    std::sort(added.begin(), added.end(), [&](const plat::FindEntry& a, const plat::FindEntry& b) { return up(a.name) < up(b.name); });
+    static int logged = 0;
+    if (!added.empty() && logged++ < 10) Log("mods: %s lists %d more file(s) from mods (%s...)", pat, (int)added.size(), added[0].name.c_str());
+    base.insert(base.end(), added.begin(), added.end());
+    return true;
+}
 static HANDLE WINAPI Api_FindFirstFileA(LPCSTR pat, LPWIN32_FIND_DATAA d) {
     if (!pat || !d) { plat::LastErrorSet(ERROR_INVALID_PARAMETER); return INVALID_HANDLE_VALUE; }
+    // (the question asked without touching the thread's last error, which the voice codec reads
+    // after its search for its plug-in: Windows path calls may change it)
+    uint32_t keepErr = plat::LastError();
+    bool modded = g_cfg.useMods && !ModFindPattern(pat).empty();
+    plat::LastErrorSet(keepErr);
+    if (modded) {
+        OvFind* o = new OvFind(); uint32_t err = ERROR_FILE_NOT_FOUND;
+        if (!(g_missionPack && OverlayFind(pat, o->e, err))) { o->e.clear(); ListAll(pat, o->e, err); }
+        ModMerge(pat, o->e);
+        if (o->e.empty()) { delete o; plat::LastErrorSet(err ? err : ERROR_FILE_NOT_FOUND); return INVALID_HANDLE_VALUE; }
+        ToFindData(o->e[0], d); o->next = 1;
+        plat::LastErrorSet(keepErr);
+        std::lock_guard<std::mutex> l(s_fMx); s_ovFinds.insert((HANDLE)o);
+        return (HANDLE)o;
+    }
     if (g_missionPack) {
         OvFind* o = new OvFind(); uint32_t err = 0;
         if (OverlayFind(pat, o->e, err)) {

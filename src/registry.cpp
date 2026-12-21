@@ -149,6 +149,39 @@ static bool IsPathValue(const char* name) {
     return n > 4 && strcmp(name + n - 4, "Path") == 0;
 }
 
+// The game's Language (a number: its place in data\text\languages.dir, "English", "French",
+// "German", "Spanish") picks the folders of text it reads (data\text\interface\French ...). The
+// setup copies one language's text only, so the number must be that one: missing, the game
+// would write 0 (English), and a French or German install would show the wrong text and stop at
+// the first mission. So the language whose text is there decides it, when the value is missing
+// or names a language whose text is not there; -1: none found (the game's own choice stands).
+static std::vector<std::string> LanguageNames() {
+    std::vector<std::string> names;
+    if (FILE* f = plat::StdioOpen(GameDir() + "data\\text\\languages.dir", "rb")) {
+        char line[512];
+        while (fgets(line, sizeof line, f)) {
+            const char* q = strchr(line, '"');
+            const char* c = strstr(line, "//");
+            if (!q || (c && c < q)) continue;                  // (a comment line)
+            const char* e = strchr(q + 1, '"');
+            if (e && e > q + 1 && names.size() < 16) names.push_back(std::string(q + 1, e));
+        }
+        fclose(f);
+    }
+    if (names.empty()) names = { "English", "French", "German", "Spanish" };
+    return names;
+}
+static bool LanguageInstalled(const std::vector<std::string>& names, int i) {
+    if (i < 0 || (size_t)i >= names.size()) return false;
+    for (const char* sub : { "interface", "mission" })
+        if (plat::Exists(GameDir() + "data\\text\\" + sub + "\\" + names[i])) return true;
+    return false;
+}
+static int InstalledLanguage(const std::vector<std::string>& names) {
+    for (size_t i = 0; i < names.size(); i++) if (LanguageInstalled(names, (int)i)) return (int)i;
+    return -1;
+}
+
 volatile LONG g_regQueries = 0, g_regWrites = 0;
 static LONG WINAPI Hook_RegQueryValueExA(HKEY k, LPCSTR name, LPDWORD, LPDWORD type, LPBYTE data, LPDWORD size) {
     InterlockedIncrement(&g_regQueries);
@@ -159,7 +192,20 @@ static LONG WINAPI Hook_RegQueryValueExA(HKEY k, LPCSTR name, LPDWORD, LPDWORD t
     }
     char buf[4096];
     std::string cached;
-    if (CacheGet(fk->section, name, cached)) snprintf(buf, sizeof buf, "%s", cached.c_str());
+    bool have = CacheGet(fk->section, name, cached);
+    if (name && _stricmp(name, "Language") == 0) {
+        int now = have && cached.compare(0, 6, "dword:") == 0 ? (int)strtoul(cached.c_str() + 6, nullptr, 10) : -1;
+        auto names = LanguageNames();
+        if (!LanguageInstalled(names, now)) {
+            int lang = InstalledLanguage(names);
+            if (lang >= 0) {
+                cached = "dword:" + std::to_string(lang); have = true;
+                CacheSet(fk->section, name, cached);
+                Log("settings: Language=%d (the language of the text installed)%s", lang, now >= 0 ? ", in place of one not installed" : "");
+            }
+        }
+    }
+    if (have) snprintf(buf, sizeof buf, "%s", cached.c_str());
     else {
         const char* def = nullptr;
         for (auto& d : kDefaults) if (name && _stricmp(d[0], name) == 0) def = d[1];

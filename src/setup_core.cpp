@@ -5,12 +5,14 @@
 #include "setup_core.h"
 #include "gameimage.h"
 #include "gogsetup.h"
+#include "discimage.h"
 #include "ewfiles.h"
 #include "r6files.h"
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
 #include <set>
+#include <map>
 #include <math.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -75,6 +77,53 @@ static bool EagleWatchMedia(const std::string& dir) {
     if (dir.empty() || !IsDir(Slash(dir) + "data")) return false;
     for (const char* l : kLanguages) if (!EagleWatchMediaExe(dir, l).empty()) return true;
     return false;
+}
+// an image of the Eagle Watch CD (a .cue and its .bin files, a .bin, an .iso): its data folder and
+// RainbowSixMP.exe where the CD has them (see EagleWatchMediaExe)
+static bool EagleWatchImage(const std::string& path) {
+    if (path.empty() || !IsFile(FullPath(path)) || !disc::IsImageName(path)) return false;
+    std::vector<disc::Entry> list; std::string err;
+    if (!disc::List(FullPath(path), list, err)) return false;
+    bool data = false, exe = false;
+    for (auto& e : list) {
+        std::string l = Lower(e.path);
+        if (e.dir && l == "data") data = true;
+        if (!e.dir && (l == "english\\rainbowsixmp.exe" || l == "french\\rainbowsixmp.exe" || l == "german\\rainbowsixmp.exe" || l == "rainbowsixmp.exe")) exe = true;
+    }
+    return data && exe;
+}
+// the languages a Rainbow Six folder has text in (data\text\interface\<language>); the GOG
+// installer: English (the only one GOG's has)
+static const char* const kLanguageNames[3] = { "English", "French", "German" };
+static void RainbowSixLanguages(const std::string& r6, bool have[3]) {
+    for (int i = 0; i < 3; i++) have[i] = false;
+    if (r6.empty()) return;
+    std::string full = FullPath(r6);
+    if (IsFile(full)) { have[0] = true; return; }
+    for (int i = 0; i < 3; i++) have[i] = IsDir(Slash(full) + "data\\text\\interface\\" + kLanguages[i]) || IsDir(Slash(full) + "data\\text\\mission\\" + kLanguages[i]);
+}
+// what the Rainbow Six box points at: 0 nothing usable found, 1 a folder with a usable v1.04
+// RainbowSix.exe, 2 the GOG installer, 3 a folder whose RainbowSix.exe cannot be used (why: the
+// reason). (The last answer is kept: the window asks with each change to the box.)
+static int RainbowSixKind(const std::string& path, std::string* why) {
+    static std::string lastPath; static uint64_t lastSize = 0; static int lastKind = 0; static std::string lastWhy;
+    if (path.empty()) return 0;
+    std::string full = FullPath(path), exe = Slash(full) + "RainbowSix.exe";
+    bool file = IsFile(full);
+    std::vector<uint8_t> b;
+    if (!file && !IsFile(exe)) return 0;
+    if (file) {
+        if (full == lastPath) { if (why) *why = lastWhy; return lastKind; }
+        lastPath = full; lastWhy.clear(); lastKind = GogIsInstaller(full) ? 2 : 0;
+        return lastKind;
+    }
+    if (!ReadAll(exe, b)) return 0;
+    if (exe == lastPath && b.size() == lastSize) { if (why) *why = lastWhy; return lastKind; }
+    GameImage img; std::string w;
+    lastPath = exe; lastSize = b.size();
+    lastKind = ParseGameExe(b, img, w) ? 1 : 3; lastWhy = w;
+    if (why) *why = w;
+    return lastKind;
 }
 // the language of a Rainbow Six folder: its text folders
 static std::string DetectLanguage(const std::string& r6) {
@@ -150,6 +199,77 @@ static std::string SourceSpelling(const std::string& base, const std::string& re
     return out;
 }
 
+// The language chosen goes into the new Sherman.ini ([Game] Language, the game's own setting: its
+// place in data\\text\\languages.dir), so the game shows that language's text even where the copy
+// has others too (Sherman otherwise takes the first one it finds installed). Nothing else of the
+// file is changed; the rest of it Sherman writes when it first runs.
+static void WriteLanguage(const std::string& dst, const std::string& src, const std::string& lang) {
+    std::vector<std::string> names;
+    std::vector<uint8_t> b;
+    if (ReadAll(src + "data\\text\\languages.dir", b)) {
+        std::string t(b.begin(), b.end());
+        size_t pos = 0;
+        while (pos < t.size()) {
+            size_t e = t.find('\n', pos); std::string line = t.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+            pos = e == std::string::npos ? t.size() : e + 1;
+            size_t q = line.find('"'), c = line.find("//");
+            if (q == std::string::npos || (c != std::string::npos && c < q)) continue;
+            size_t q2 = line.find('"', q + 1);
+            if (q2 != std::string::npos && q2 > q + 1) names.push_back(Lower(line.substr(q + 1, q2 - q - 1)));
+        }
+    }
+    if (names.empty()) names = { "english", "french", "german", "spanish" };
+    int index = -1;
+    for (size_t i = 0; i < names.size(); i++) if (names[i] == lang) { index = (int)i; break; }
+    if (index < 0) return;
+    std::string ini = dst + "Sherman.ini", value = "Language=dword:" + std::to_string(index);
+    std::vector<uint8_t> old; std::string text;
+    if (ReadAll(ini, old)) text.assign(old.begin(), old.end());
+    // the [Game] section's Language line replaced, or added under [Game] (the section added if missing)
+    std::vector<std::string> lines; size_t pos = 0;
+    while (pos < text.size()) {
+        size_t e = text.find('\n', pos); std::string line = text.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        lines.push_back(line); pos = e == std::string::npos ? text.size() : e + 1;
+    }
+    bool inGame = false, done = false; int gameAt = -1;
+    for (size_t i = 0; i < lines.size() && !done; i++) {
+        std::string l = Lower(lines[i]);
+        if (!l.empty() && l[0] == '[') { inGame = l.compare(0, 6, "[game]") == 0; if (inGame) gameAt = (int)i; continue; }
+        if (inGame && l.compare(0, 9, "language=") == 0) { lines[i] = value; done = true; }
+    }
+    if (!done) {
+        if (gameAt >= 0) lines.insert(lines.begin() + gameAt + 1, value);
+        else { if (!lines.empty() && !lines.back().empty()) lines.push_back(""); lines.push_back("[Game]"); lines.push_back(value); }
+    }
+    std::string out;
+    for (auto& l : lines) out += l + "\r\n";
+    if (WriteAll(ini, out.data(), out.size())) Status("  Language: " + lang + " (Sherman.ini)");
+    else StatusError("Could not write " + ini);
+}
+
+// A map's room file (map\<name>.SHT, which the game works out from the map and keeps) is read
+// when it is dated no older than its map (<name>.map); an older one the game makes again, at
+// some 10 seconds on a Steam Deck, the first time the mission loads. The game's own files come
+// together: unpacked from the GOG installer (dated in the order they come out) or copied from a
+// folder whose dates are in another order, a room file can be a moment older than its map, so it
+// is dated after it, and the game uses the one it came with.
+static void RoomFilesAfterMaps(const std::string& mapDir) {
+    if (!sfs::IsDir(mapDir)) return;
+    std::vector<std::string> files, dirs;
+    sfs::ListTree(mapDir, "", files, dirs);
+    std::map<std::string, std::string> maps;            // (lower case, without ".map") -> its name
+    for (auto& f : files) { std::string l = sfs::Lower(f); if (l.size() > 4 && l.compare(l.size() - 4, 4, ".map") == 0) maps[l.substr(0, l.size() - 4)] = f; }
+    int n = 0;
+    for (auto& f : files) {
+        std::string l = sfs::Lower(f);
+        if (l.size() <= 4 || l.compare(l.size() - 4, 4, ".sht") != 0) continue;
+        auto m = maps.find(l.substr(0, l.size() - 4));
+        if (m != maps.end() && sfs::DateAfter(mapDir + f, mapDir + m->second)) n++;
+    }
+    if (n) { char kb[160]; snprintf(kb, sizeof kb, "  %d map room files (.SHT) dated after their maps, so the game uses them as they come.", n); Status(kb); }
+}
+
 static bool Install() {
     std::string src = Slash(FullPath(s_srcDir)), dst = Slash(FullPath(s_dstDir));
     if (s_srcDir.empty() || s_dstDir.empty()) { StatusError("Choose the Rainbow Six folder and the folder to install Sherman in."); return false; }
@@ -188,11 +308,23 @@ static bool Install() {
     std::vector<uint8_t> ewProgram;      // its RainbowSixMP.exe (for the recompiled code)
     GameImage mpImg;
     std::string lang = !s_language.empty() ? s_language : ewInstalled ? DetectEwLanguage(src) : DetectLanguage(src);
+    {   // the language's own text must be in this copy (only its text and speech are copied: another
+        // language's would leave the game none to show)
+        bool have[3]; RainbowSixLanguages(src, have);
+        std::string list;
+        for (int i = 0; i < 3; i++) if (have[i]) { if (!list.empty()) list += ", "; list += kLanguageNames[i]; }
+        int li = -1; for (int i = 0; i < 3; i++) if (lang == kLanguages[i]) li = i;
+        if (!list.empty() && (li < 0 || !have[li])) {
+            StatusError("This copy of Rainbow Six has no " + std::string(li >= 0 ? kLanguageNames[li] : lang.c_str()) + " text (it has: " + list +
+                        "). Choose its language, or a copy of Rainbow Six in that language.");
+            return false;
+        }
+    }
     if (s_doEW) {
         std::string ewExe;
         if (ewInstalled) { ewExe = src + "RainbowSixMP.exe"; ewData = src + "data\\"; }
         else if (EagleWatchMedia(s_ewDir)) { ewExe = EagleWatchMediaExe(s_ewDir, lang); ewData = Slash(FullPath(s_ewDir)) + "data\\"; }
-        else { StatusError("Eagle Watch was not found: choose the Eagle Watch CD (or a copy of it), the folder with ENGLISH\\RainbowSixMP.exe and data, or untick Install Eagle Watch."); return false; }
+        else { StatusError("Eagle Watch was not found: choose the Eagle Watch CD (or a copy of it: the folder with ENGLISH\\RainbowSixMP.exe and data), or its disc image, or untick Install Eagle Watch."); return false; }
         Status("Checking " + ewExe + " ...");
         std::string mpWhy;
         if (!ReadAll(ewExe, ewProgram)) { StatusError("Could not read " + ewExe); return false; }
@@ -297,6 +429,8 @@ static bool Install() {
     } else if (!IsFile(src + "data\\save\\dummy.sav")) Status("  (no data\\save\\dummy.sav in the source)");
     if (s_doPlans) { snprintf(kb, sizeof kb, "  custom plans migrated: %d", plans); Status(kb); }
 
+    RoomFilesAfterMaps(dst + "data\\map\\");
+
     // 3. music
     Status("Copying music ...");
     std::vector<std::string> mfiles, mdirs;
@@ -368,6 +502,7 @@ static bool Install() {
         if (bad) { StatusError("Some of Eagle Watch's files could not be copied."); return false; }
         if (n < (int)list.size() / 2) { snprintf(kb, sizeof kb, "Only %d of Eagle Watch's %d files were found: is this the Eagle Watch CD?", n, (int)list.size()); StatusError(kb); return false; }
         snprintf(kb, sizeof kb, "  %d Eagle Watch files copied to mpack%s.", n, missing ? " (some of the CD's optional files are not in this copy)" : ""); Status(kb);
+        RoomFilesAfterMaps(mpd + "map\\");
         // the player's Eagle Watch campaigns (save\<name>.mpc and its folder) and plans
         if (s_doEwSaves || s_doEwPlans) {
             std::vector<std::string> ef, ed;
@@ -408,10 +543,49 @@ static bool Install() {
         if (!made.empty()) Status(made);
     }
 
+    WriteLanguage(dst, src, lang);
     Status("");
     Status("Sherman is installed in " + dst);
     Status(s_doEW ? H->runTextEw : H->runText);
     return true;
+}
+
+// Eagle Watch from a disc image (a .cue and its .bin files, a .bin, an .iso): the files of its
+// data track are copied into a folder inside the destination first, installed from there as
+// from the CD, and that folder is deleted afterwards (as the GOG installer's files are, below).
+// The destination is made first if it is the suggested one; false: it has said why.
+static bool MakeDestination(const std::string& dst) {
+    if (IsDir(dst)) return true;
+    bool suggested = !s_defaultDst.empty() && Lower(dst) == Lower(Slash(FullPath(s_defaultDst)));
+    if (!suggested && !s_quiet) { StatusError("The folder " + dst + " does not exist. Choose an existing folder (Browse can make a new one)."); return false; }
+    if (!MakeDirs(dst)) { StatusError("Could not create " + dst); return false; }
+    Status("Created " + dst);
+    return true;
+}
+static bool InstallWithEwImage() {
+    std::string image = s_ewDir.empty() ? std::string() : FullPath(s_ewDir);
+    if (!s_doEW || image.empty() || !IsFile(image) || EagleWatchInstalledIn(Slash(FullPath(s_srcDir)))) return Install();
+    if (s_dstDir.empty()) { StatusError("Choose the folder to install Sherman in."); return false; }
+    if (!disc::IsImageName(image)) { StatusError(image + " is not a disc image (.cue, .bin or .iso). Choose the Eagle Watch CD, a copy of it, or its disc image."); return false; }
+    std::string dst = Slash(FullPath(s_dstDir));
+    if (!MakeDestination(dst)) return false;
+    std::string tmp = dst + "Sherman setup - unpacked Eagle Watch disc";
+    if (IsDir(tmp)) DeleteTree(tmp);                 // (left by a setup that was stopped)
+    if (!MakeDirs(tmp)) { StatusError("Could not create " + tmp); return false; }
+    Status("Copying Eagle Watch's files from the disc image " + image + " ...");
+    std::string err;
+    bool ok = disc::Extract(image, tmp, [](int d, int t) { Progress(d, t); }, err);
+    if (!ok) StatusError("The disc image could not be read: " + err + ".");
+    else if (!EagleWatchMedia(tmp)) { StatusError("The disc image is not the Eagle Watch CD (no data folder and RainbowSixMP.exe on it)."); ok = false; }
+    else {
+        Status("  Copied.");
+        std::string keep = s_ewDir;
+        s_ewDir = tmp;
+        ok = Install();
+        s_ewDir = keep;
+    }
+    DeleteTree(tmp);
+    return ok;
 }
 
 // Deletes a folder this setup made, with everything in it.
@@ -420,16 +594,11 @@ static bool Install() {
 // Rainbow Six folder, and that folder is deleted afterwards.
 static bool InstallFromSource() {
     std::string src = FullPath(s_srcDir);
-    if (s_srcDir.empty() || !IsFile(src)) return Install();
+    if (s_srcDir.empty() || !IsFile(src)) return InstallWithEwImage();
     if (s_dstDir.empty()) { StatusError("Choose the folder to install Sherman in."); return false; }
     if (!GogIsInstaller(src)) { StatusError(src + " is not the GOG installer of Rainbow Six. Choose the installer, or your Rainbow Six folder."); return false; }
     std::string dst = Slash(FullPath(s_dstDir));
-    if (!IsDir(dst)) {
-        bool suggested = !s_defaultDst.empty() && Lower(dst) == Lower(Slash(FullPath(s_defaultDst)));
-        if (!suggested && !s_quiet) { StatusError("The folder " + dst + " does not exist. Choose an existing folder (Browse can make a new one)."); return false; }
-        if (!MakeDirs(dst)) { StatusError("Could not create " + dst); return false; }
-        Status("Created " + dst);
-    }
+    if (!MakeDestination(dst)) return false;
     std::string tmp = dst + "Sherman setup - unpacked GOG files";
     if (IsDir(tmp)) DeleteTree(tmp);                 // (left by a setup that was stopped)
     if (!MakeDirs(tmp)) { StatusError("Could not create " + tmp); return false; }
@@ -441,7 +610,7 @@ static bool InstallFromSource() {
         Status("  Unpacked.");
         std::string keep = s_srcDir;
         s_srcDir = tmp;
-        ok = Install();
+        ok = InstallWithEwImage();
         s_srcDir = keep;
     }
     DeleteTree(tmp);
@@ -458,6 +627,9 @@ bool SetupInstall(const SetupOptions& o, const SetupHost& h) {
 }
 bool SetupEagleWatchInstalledIn(const std::string& r6) { return EagleWatchInstalledIn(r6); }
 bool SetupEagleWatchMedia(const std::string& dir) { return EagleWatchMedia(dir); }
+bool SetupEagleWatchImage(const std::string& path) { return EagleWatchImage(path); }
+int SetupRainbowSixKind(const std::string& path, std::string* why) { return RainbowSixKind(path, why); }
+void SetupRainbowSixLanguages(const std::string& path, bool have[3]) { RainbowSixLanguages(path, have); }
 std::string SetupDetectLanguage(const std::string& r6) { return DetectLanguage(r6); }
 std::string SetupDetectEwLanguage(const std::string& r6, int* n) { return DetectEwLanguage(r6, n); }
 
@@ -544,6 +716,19 @@ bool Copy(const std::string& from, const std::string& to) {
     if (!CopyFileA(from.c_str(), to.c_str(), FALSE)) return false;
     SetFileAttributesA(to.c_str(), FILE_ATTRIBUTE_NORMAL);
     return true;
+}
+bool DateAfter(const std::string& file, const std::string& other) {
+    WIN32_FILE_ATTRIBUTE_DATA a, b;
+    if (!GetFileAttributesExA(file.c_str(), GetFileExInfoStandard, &a) || !GetFileAttributesExA(other.c_str(), GetFileExInfoStandard, &b)) return false;
+    if (CompareFileTime(&a.ftLastWriteTime, &b.ftLastWriteTime) >= 0) return false;
+    ULARGE_INTEGER t; t.LowPart = b.ftLastWriteTime.dwLowDateTime; t.HighPart = b.ftLastWriteTime.dwHighDateTime;
+    t.QuadPart += 2ull * 10000000ull;                       // (2 s, in 100 ns)
+    FILETIME ft; ft.dwLowDateTime = t.LowPart; ft.dwHighDateTime = t.HighPart;
+    HANDLE h = CreateFileA(file.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    bool ok = SetFileTime(h, nullptr, nullptr, &ft) != 0;
+    CloseHandle(h);
+    return ok;
 }
 bool Remove(const std::string& p) { return DeleteFileA(p.c_str()) != 0; }
 bool Rename(const std::string& from, const std::string& to) { return MoveFileA(from.c_str(), to.c_str()) != 0; }
@@ -696,6 +881,15 @@ bool Copy(const std::string& from, const std::string& to) {
     futimens(out, ts);
     ok = close(out) == 0 && ok;
     return ok;
+}
+bool DateAfter(const std::string& file, const std::string& other) {
+    struct stat a, b;
+    std::string f = Native(file);
+    if (stat(f.c_str(), &a) != 0 || stat(Native(other).c_str(), &b) != 0) return false;
+    if (a.st_mtim.tv_sec > b.st_mtim.tv_sec || (a.st_mtim.tv_sec == b.st_mtim.tv_sec && a.st_mtim.tv_nsec >= b.st_mtim.tv_nsec)) return false;
+    struct timespec ts[2] = { { 0, UTIME_OMIT }, b.st_mtim };
+    ts[1].tv_sec += 2;
+    return utimensat(AT_FDCWD, f.c_str(), ts, 0) == 0;
 }
 bool Remove(const std::string& p) { return unlink(Native(p).c_str()) == 0; }
 bool Rename(const std::string& from, const std::string& to) { return rename(Native(from).c_str(), Native(to).c_str()) == 0; }

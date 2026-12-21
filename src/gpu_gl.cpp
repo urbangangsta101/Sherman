@@ -125,6 +125,18 @@ layout(std140) uniform CB {
     vec4 W[6];        // water (WaterShade)
 };
 vec4 MulRow(vec4 v, vec4 m0, vec4 m1, vec4 m2, vec4 m3) { return v.x * m0 + v.y * m1 + v.z * m2 + v.w * m3; }
+// PIXEL LIGHTING (pixellight.cpp): the map's lights at a view-space point with a normal (L[k]:
+// pos view space, d colour, dir.w range); the same at the corners (interpolated) and at the
+// pixel: the vertex colours are scaled by their ratio
+vec3 PixelLight(vec3 p, vec3 n) {
+    vec3 s = vec3(0.0);
+    for (int k = 0; k < Fog.w; k++) {
+        vec3 d = L[k].pos.xyz - p; float dist = length(d);
+        float att = clamp(1.0 - dist / max(L[k].dir.w, 1.0), 0.0, 1.0);
+        s += L[k].d.rgb * (att * att * max(dot(n, d / max(dist, 1e-3)), 0.0));
+    }
+    return s;
+}
 #ifdef FLAT
 #define INTERP flat
 #else
@@ -139,8 +151,9 @@ layout(location = 2) in vec4 inDif;
 layout(location = 3) in vec4 inSpc;
 layout(location = 4) in vec2 inUV;
 INTERP out vec4 vDif; INTERP out vec4 vSpc;
-out vec2 vUV; out float vFog; out float vDepth; out vec3 vVP;
+out vec2 vUV; out float vFog; out float vDepth; out vec3 vVP; out vec3 vLt; out vec3 vNv;
 void main() {
+    vLt = vec3(0.0); vNv = vec3(0.0);
     vec4 dif = inDif.zyxw;            // D3DCOLOR is stored B,G,R,A
     vec4 spc = inSpc.zyxw;
     vec4 pos;
@@ -163,6 +176,11 @@ void main() {
         pos = vec4(x, y, z, c.w);
         vDepth = vpos.z;
         vVP = vpos.xyz;
+        if (Mode.x == 1 && (Mode.z & 2048) != 0) {
+            vec3 n = normalize(MulRow(vec4(inNrm, 0.0), WV[0], WV[1], WV[2], WV[3]).xyz);
+            if (dot(n, -vpos.xyz) < 0.0) n = -n;
+            vNv = n; vLt = PixelLight(vpos.xyz, n);
+        }
         if (Mode.x == 2) {
             // fixed-function lighting for untransformed, unlit vertices
             vec3 n = normalize(MulRow(vec4(inNrm, 0.0), WV[0], WV[1], WV[2], WV[3]).xyz);
@@ -216,7 +234,7 @@ void main() {
 
 static const char* kMainPS = R"GLSL(
 INTERP in vec4 vDif; INTERP in vec4 vSpc;
-in vec2 vUV; in float vFog; in float vDepth; in vec3 vVP;
+in vec2 vUV; in float vFog; in float vDepth; in vec3 vVP; in vec3 vLt; in vec3 vNv;
 uniform sampler2D Tex;
 out vec4 outColor;
 bool AlphaPass(float a, int func, float ref) {
@@ -263,6 +281,7 @@ vec2 WaterSlope(vec2 p, float t) {
     for (int k = 0; k < 6; k++) {
         vec2 d = wv[k].xy; float f = wv[k].z * 6.2831853;
         float ph = dot(d, p) * f + t * (1.3 + 0.55 * float(k));
+        ph -= 6.2831853 * floor(ph * 0.15915494);   // (one turn: AMD's own sine and cosine are only right near 0)
         g += d * (cos(ph) / (1.0 + 0.9 * float(k)));
     }
     return g * 0.35;
@@ -273,33 +292,68 @@ vec3 WaterShade(vec3 base, vec2 g) {
 }
 void main() {
     int flags = Mode.z;
-    vec4 c = vDif;
+    vec4 dif = vDif;
+    if ((flags & 2048) != 0) {
+        vec3 n = normalize(vNv); if (dot(n, -vVP) < 0.0) n = -n;
+        vec3 r = (PixelLight(vVP, n) + 0.2) / (vLt + 0.2);
+        dif.rgb = min(dif.rgb * clamp(r, vec3(0.25), vec3(3.0)), vec3(1.0));
+    }
+    vec4 c = dif;
     vec2 wslope = vec2(0.0);
     if ((flags & 256) != 0) {
         vec2 p = vUV * W[2].w;
-        float px = length(fwidth(p));
-        wslope = WaterSlope(p, W[0].w) * clamp(1.25 - px * 5.0, 0.0, 1.0);
+        float px = W[1].x == 3.0 ? 0.0 : length(fwidth(p));   // ([Debug] WaterTest: W[1].x, see d3d.cpp)
+        // (written so that a NaN gives 0, as Direct3D's saturate() does: GLSL leaves clamp() of a NaN undefined)
+        float fade = 1.25 - px * 5.0;
+        fade = fade > 0.0 ? min(fade, 1.0) : 0.0;
+        vec2 raw = WaterSlope(p, W[0].w);
+        vec2 g = W[1].x == 4.0 ? vec2(0.0) : raw * fade;
+        // [Debug] WaterTest=5: the water coloured by what is wrong at each pixel (failed tests: a NaN or
+        // an impossible size): magenta its texture position, cyan the time, yellow the distance
+        // measure, red the ripples; otherwise green, brighter where ripples show (dark: faded out)
+        // [Debug] WaterTest=6: the parts of that texture position: magenta the texture's own
+        // coordinates (vUV) faulty, cyan the ripples' size (W[2].w); otherwise the coordinates
+        // themselves, as bands (red across, blue along: one band per texture repeat)
+        if (W[1].x == 6.0) {
+            vec3 diag = !(abs(vUV.x) < 1e6 && abs(vUV.y) < 1e6) ? vec3(1.0, 0.0, 1.0)
+                      : !(abs(W[2].w) < 1e6) ? vec3(0.0, 1.0, 1.0)
+                      : vec3(fract(vUV.x), 0.0, fract(vUV.y));
+            outColor = vec4(diag, 1.0);
+            return;
+        }
+        if (W[1].x == 5.0) {
+            vec3 diag = !(abs(p.x) < 1e6 && abs(p.y) < 1e6) ? vec3(1.0, 0.0, 1.0)
+                      : !(abs(W[0].w) < 1e5) ? vec3(0.0, 1.0, 1.0)
+                      : !(px < 1e6) ? vec3(1.0, 1.0, 0.0)
+                      : !(abs(raw.x) < 4.0 && abs(raw.y) < 4.0) ? vec3(1.0, 0.0, 0.0)
+                      : vec3(0.0, 0.25 + 0.75 * fade, 0.0);
+            outColor = vec4(diag, 1.0);
+            return;
+        }
+        // A ripple never reaches 1; anything else (a NaN, which AMD's drivers give on some of Angel Wire's
+        // sea, fails both tests) would shade the water black: no ripple there
+        wslope = abs(g.x) < 4.0 && abs(g.y) < 4.0 ? g : vec2(0.0);
     }
     if ((flags & 1) != 0) {
         vec2 uv = ((flags & 64) != 0) ? SkyDomeUV(PixelPos()) : ((flags & 128) != 0) ? SkyGradientUV(vVP) : vUV;
-        if ((flags & 256) != 0) uv += wslope * 0.012;
+        if ((flags & 256) != 0 && W[1].x != 1.0) uv += wslope * 0.012;
         vec4 t = ((flags & 128) != 0) ? textureLod(Tex, uv, 0.0) : texture(Tex, uv);
         bool hasAlpha = (flags & 2) != 0;
         if ((flags & 8) != 0 && (flags & 4) != 0 && t.a < (((flags & 2) != 0) ? 0.02 : 0.5)) discard;
         if (!hasAlpha) t.a = 1.0;
         int b = Mode.y;
         if (b == 1)      c = t;
-        else if (b == 2) c = vec4(t.rgb * vDif.rgb, hasAlpha ? t.a : vDif.a);
-        else if (b == 3) c = vec4(mix(vDif.rgb, t.rgb, t.a), vDif.a);
-        else if (b == 4) c = t * vDif;
-        else if (b == 5) c = vec4(t.rgb, vDif.a);
-        else if (b == 6) c = vec4(t.rgb * vDif.rgb, vDif.a);
+        else if (b == 2) c = vec4(t.rgb * dif.rgb, hasAlpha ? t.a : dif.a);
+        else if (b == 3) c = vec4(mix(dif.rgb, t.rgb, t.a), dif.a);
+        else if (b == 4) c = t * dif;
+        else if (b == 5) c = vec4(t.rgb, dif.a);
+        else if (b == 6) c = vec4(t.rgb * dif.rgb, dif.a);
         else if (b == 7) c = t;
-        else if (b == 8) c = vec4(clamp(t.rgb + vDif.rgb, 0.0, 1.0), vDif.a);
-        else             c = vec4(t.rgb * vDif.rgb, hasAlpha ? t.a : vDif.a);
+        else if (b == 8) c = vec4(clamp(t.rgb + dif.rgb, 0.0, 1.0), dif.a);
+        else             c = vec4(t.rgb * dif.rgb, hasAlpha ? t.a : dif.a);
     }
     if ((flags & 32) != 0) c.rgb = clamp(c.rgb + vSpc.rgb, 0.0, 1.0);
-    if ((flags & 256) != 0) c.rgb = WaterShade(c.rgb, wslope);
+    if ((flags & 256) != 0 && W[1].x != 2.0) c.rgb = WaterShade(c.rgb, wslope);
     if ((flags & 16) != 0 && !AlphaPass(c.a, Mode.w, Alpha.x)) discard;
     float f = 1.0;
     if (Fog.x == 3) f = (Alpha.z - vDepth) / max(Alpha.z - Alpha.y, 1e-6);
@@ -354,6 +408,7 @@ void main() {
     outColor = vec4(Color.rgb, a * Color.a);
 }
 )GLSL";
+
 
 // ------------------------------------------------------------------ the backend
 namespace {

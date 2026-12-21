@@ -27,7 +27,7 @@ def load(path):
     return games
 
 HOOKED_FUNCTIONS = ['projFn', 'setAspectFn', 'projMatrixFn', 'screenRayFn', 'vpPlanesFn', 'portalRectFn',
-                    'keyDefaultsFn', 'skyDrawFn', 'keyDownFn', 'keyUpFn', 'remapEventFn', 'screenshotFn']
+                    'keyDefaultsFn', 'skyDrawFn', 'keyDownFn', 'keyUpFn', 'remapEventFn', 'screenshotFn', 'texAnimFn', 'healthMsgFn']
 REDIRECTED_CALLS = ['loadConstantsCallStart', 'loadConstantsCallCheat', 'nameDotCall1', 'nameDotCall2', 'messageDrawCall']
 
 if __name__ == '__main__':

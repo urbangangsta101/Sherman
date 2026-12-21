@@ -145,6 +145,7 @@ STDMETHODIMP D3D::CreateDevice(REFCLSID clsid, IDirectDrawSurface* surf, IDirect
     Surface* s = Surface::From(surf);
     if (!s) { Log("CreateDevice: unknown surface"); return DDERR_INVALIDPARAMS; }
     { unsigned short cw; __asm__ volatile("fnstcw %0" : "=m"(cw)); Log("FPU control word at device creation: 0x%04x", cw); ApplyD3D5FPUState(); }
+    extern bool g_gameSoftwareDevice; g_gameSoftwareDevice = clsid != IID_IDirect3DHALDevice;   // (the game's "software" device: drawn the same way, shown as SW on the graphics menu)
     Log("CreateDevice on %dx%d surface (%s, %s)", s->w, s->h, clsid == IID_IDirect3DHALDevice ? "HAL" : "other",
         s->isPrimary ? "front buffer" : s->isBack ? "back buffer" : "offscreen");
     s->isRT = true;
@@ -517,6 +518,8 @@ STDMETHODIMP Device::GetClipStatus(D3DCLIPSTATUS* s) { ApiLock apiLock_; if (s) 
 static void ColorValue(const D3DCOLORVALUE& c, float* o) { o[0] = c.r; o[1] = c.g; o[2] = c.b; o[3] = c.a; }
 
 static uint32_t g_censusTexHash = 0;
+bool ExpSceneDraw(RState& st, gpu::Topology topo, const UVert* v, UINT nv, const uint16_t* idx, UINT ni,
+                  const float* world, const float* view);   // pixellight.cpp
 static bool g_texSkyGradient = false;     // the bound texture is a painted sky gradient (SKY DOME)
 static bool g_texWater = false;           // the bound texture is one of the missions' water (WATER: SHADER)
 extern void* g_skyLayer;
@@ -785,11 +788,33 @@ void Device::Draw(D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, const void* verts, DWOR
             LogOnce("skygradient", "sky: painted sky gradient drawn by height above the horizon (tent of %lu vertices, height/radius %.2f)", nv, k);
         }
     }
+    if (vtype != 0 && g_texWater && g_cfg.waterTest) {
+        // [Debug] WaterTest: the water's texture positions as the game gives them (every 2 s)
+        static DWORD last = 0; DWORD now = plat::TickCount();
+        if (now - last >= 2000) {
+            last = now;
+            float u0 = 0, u1 = 0, v0 = 0, v1 = 0; int bad = 0; bool any = false;
+            for (DWORD i = 0; i < nv; i++) {
+                float u = scratch[i].u, v = scratch[i].v;
+                if (!(fabsf(u) < 1e6f && fabsf(v) < 1e6f)) { bad++; continue; }
+                if (!any) { u0 = u1 = u; v0 = v1 = v; any = true; }
+                u0 = std::min(u0, u); u1 = std::max(u1, u); v0 = std::min(v0, v); v1 = std::max(v1, v);
+            }
+            Log("water: %lu vertices (type %d) at %p: u %.3f..%.3f, v %.3f..%.3f, %d not numbers or too large", nv, vtype, verts, u0, u1, v0, v1, bad);
+            if (bad) for (DWORD i = 0, n = 0; i < nv && n < 4; i++)
+                if (!(fabsf(scratch[i].u) < 1e6f && fabsf(scratch[i].v) < 1e6f)) {
+                    uint32_t bu, bv; memcpy(&bu, &scratch[i].u, 4); memcpy(&bv, &scratch[i].v, 4);
+                    Log("water:   vertex %lu: u %08x v %08x (x %.1f y %.1f z %.1f)", i, bu, bv, scratch[i].x, scratch[i].y, scratch[i].z); n++;
+                }
+        }
+    }
     if (vtype != 0 && g_texWater) {
         // WATER: SHADER (see WaterShade): the time, and the ripples' strength and size
         float* w = st.waterP;
         w[3] = (float)fmod((double)plat::Micros() / 1e6, 3600.0);
         w[7] = 1.0f;                                    // ripple strength
+        w[4] = (float)g_cfg.waterTest;                  // [Debug] WaterTest: 1 no ripples moving the texture, 2 no ripple shading,
+                                                        // 3 no ripple fading by distance (fwidth), 4 no ripples at all
         w[11] = 3.0f;                                   // ripples per texture repeat
         st.water = true;
         LogOnce("water-draw", "water: drawn with WATER: SHADER");
@@ -920,6 +945,9 @@ void Device::Draw(D3DPRIMITIVETYPE pt, D3DVERTEXTYPE vt, const void* verts, DWOR
         }
     }
     g_rend.BindTarget(rt, ds);
+    if (g_cfg.pixelLighting && wide && vtype == 1 && !g_skyLayer && !g_texSkyGradient) {   // PIXEL LIGHTING
+        if (ExpSceneDraw(st, topo, scratch.data(), nv, ind, nind, &world._11, &view._11)) return;
+    }
     g_rend.Draw(st, topo, scratch.data(), nv, ind, nind);
     if (!wide) target->gpuNewer = true;
 }

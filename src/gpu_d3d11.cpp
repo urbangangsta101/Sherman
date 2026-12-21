@@ -42,10 +42,25 @@ SamplerState Smp : register(s0);
 
 struct VSIn  { float4 pos : POSITION; float3 nrm : NORMAL; float4 dif : COLOR0; float4 spc : COLOR1; float2 uv : TEXCOORD0; };
 struct VSOut { float4 pos : SV_Position; INTERP float4 dif : COLOR0; INTERP float4 spc : COLOR1;
-               float2 uv : TEXCOORD0; float fog : TEXCOORD1; float depth : TEXCOORD2; float3 vp : TEXCOORD3; };
+               float2 uv : TEXCOORD0; float fog : TEXCOORD1; float depth : TEXCOORD2; float3 vp : TEXCOORD3;
+               float3 lt : TEXCOORD4; float3 nv : TEXCOORD5; };
+// PIXEL LIGHTING (pixellight.cpp): the map's lights at a view-space point with a normal (L[k]:
+// pos view space, d colour, dir.w range); the same at the corners (interpolated) and at the
+// pixel: the vertex colours are scaled by their ratio
+float3 PixelLight(float3 p, float3 n) {
+    float3 s = 0;
+    int nl = (int)Fog.w;
+    for (int k = 0; k < nl; k++) {
+        float3 d = L[k].pos.xyz - p; float dist = length(d);
+        float att = saturate(1.0 - dist / max(L[k].dir.w, 1.0));
+        s += L[k].d.rgb * (att * att * max(dot(n, d / max(dist, 1e-3)), 0.0));
+    }
+    return s;
+}
 
 VSOut VSMain(VSIn i) {
     VSOut o;
+    o.lt = 0; o.nv = 0;
     float4 dif = i.dif.zyxw;           // D3DCOLOR is stored B,G,R,A
     float4 spc = i.spc.zyxw;
     if (Mode.x == 0) {
@@ -67,6 +82,11 @@ VSOut VSMain(VSIn i) {
         o.pos = float4(x, y, z, c.w);
         o.depth = vpos.z;
         o.vp = vpos.xyz;
+        if (Mode.x == 1 && (Mode.z & 2048)) {
+            float3 n = normalize(mul(float4(i.nrm, 0.0), WV).xyz);
+            if (dot(n, -vpos.xyz) < 0) n = -n;
+            o.nv = n; o.lt = PixelLight(vpos.xyz, n);
+        }
         if (Mode.x == 2) {
             // fixed-function lighting for untransformed, unlit vertices
             float3 n = normalize(mul(float4(i.nrm, 0.0), WV).xyz);
@@ -181,6 +201,7 @@ float2 WaterSlope(float2 p, float t) {
     [unroll] for (int k = 0; k < 6; k++) {
         float2 d = wv[k].xy; float f = wv[k].z * 6.2831853;
         float ph = dot(d, p) * f + t * (1.3 + 0.55 * k);
+        ph -= 6.2831853 * floor(ph * 0.15915494);   // (one turn: AMD's own sine and cosine are only right near 0)
         g += d * (cos(ph) / (1.0 + 0.9 * k));
     }
     return g * 0.35;
@@ -192,16 +213,22 @@ float3 WaterShade(float3 base, float2 g) {
 
 float4 PSMain(VSOut i) : SV_Target {
     int flags = Mode.z;
-    float4 c = i.dif;
+    float4 dif = i.dif;
+    if (flags & 2048) {
+        float3 n = normalize(i.nv); if (dot(n, -i.vp) < 0) n = -n;
+        float3 r = (PixelLight(i.vp, n) + 0.2) / (i.lt + 0.2);
+        dif.rgb = min(dif.rgb * clamp(r, 0.25, 3.0), 1.0);
+    }
+    float4 c = dif;
     float2 wslope = 0;
     if (flags & 256) {
         float2 p = i.uv * W[2].w;
-        float px = length(fwidth(p));                       // ripples per pixel here
-        wslope = WaterSlope(p, W[0].w) * saturate(1.25 - px * 5.0);
+        float px = W[1].x == 3.0 ? 0.0 : length(fwidth(p));   // ripples per pixel here ([Debug] WaterTest: W[1].x, see d3d.cpp)
+        wslope = W[1].x == 4.0 ? float2(0, 0) : WaterSlope(p, W[0].w) * saturate(1.25 - px * 5.0);
     }
     if (flags & 1) {
         float2 uv = (flags & 64) ? SkyDomeUV(i.pos.xy) : (flags & 128) ? SkyGradientUV(i.vp) : i.uv;
-        if (flags & 256) uv += wslope * 0.012;
+        if ((flags & 256) && W[1].x != 1.0) uv += wslope * 0.012;
         float4 t = (flags & 128) ? Tex.SampleLevel(Smp, uv, 0) : Tex.Sample(Smp, uv);
         bool hasAlpha = (flags & 2) != 0;
         // colour key: the key colour's texels have alpha 0. A texture with its own alpha
@@ -211,17 +238,17 @@ float4 PSMain(VSOut i) : SV_Target {
         if (!hasAlpha) t.a = 1.0;
         int b = Mode.y;
         if (b == 1)      c = t;                                                  // DECAL
-        else if (b == 2) c = float4(t.rgb * i.dif.rgb, hasAlpha ? t.a : i.dif.a); // MODULATE
-        else if (b == 3) c = float4(lerp(i.dif.rgb, t.rgb, t.a), i.dif.a);      // DECALALPHA
-        else if (b == 4) c = t * i.dif;                                          // MODULATEALPHA
-        else if (b == 5) c = float4(t.rgb, i.dif.a);                             // DECALMASK
-        else if (b == 6) c = float4(t.rgb * i.dif.rgb, i.dif.a);                 // MODULATEMASK
+        else if (b == 2) c = float4(t.rgb * dif.rgb, hasAlpha ? t.a : dif.a);    // MODULATE
+        else if (b == 3) c = float4(lerp(dif.rgb, t.rgb, t.a), dif.a);          // DECALALPHA
+        else if (b == 4) c = t * dif;                                            // MODULATEALPHA
+        else if (b == 5) c = float4(t.rgb, dif.a);                               // DECALMASK
+        else if (b == 6) c = float4(t.rgb * dif.rgb, dif.a);                     // MODULATEMASK
         else if (b == 7) c = t;                                                  // COPY
-        else if (b == 8) c = float4(saturate(t.rgb + i.dif.rgb), i.dif.a);      // ADD
-        else             c = float4(t.rgb * i.dif.rgb, hasAlpha ? t.a : i.dif.a);
+        else if (b == 8) c = float4(saturate(t.rgb + dif.rgb), dif.a);          // ADD
+        else             c = float4(t.rgb * dif.rgb, hasAlpha ? t.a : dif.a);
     }
     if (flags & 32) c.rgb = saturate(c.rgb + i.spc.rgb);
-    if (flags & 256) c.rgb = WaterShade(c.rgb, wslope);
+    if ((flags & 256) && W[1].x != 2.0) c.rgb = WaterShade(c.rgb, wslope);
     if ((flags & 16) && !AlphaPass(c.a, Mode.w, Alpha.x)) discard;
     float f = 1.0;
     if (Fog.x == 3) f = (Alpha.z - i.depth) / max(Alpha.z - Alpha.y, 1e-6);
