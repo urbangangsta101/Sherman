@@ -89,6 +89,8 @@ Red Storm Entertainment.
 - **Mods.** Mods made for the original game (weapons, maps, sounds) go in the mods folder and leave the game's own
   files alone. Replacement textures and films work the same way, with **TextureTool v1.0** to make texture packs.
 
+![Rainbow Six running on Sherman: a team approaching an embassy, in a widescreen view with the HUD at the bottom right](docs/images/screenshot.png)
+
 ## Installing
 
 **Windows:** unzip, run `Sherman-v1.1-Windows-x86_64.exe`, choose your Rainbow Six folder (or the GOG
