@@ -1,4 +1,4 @@
-SHERMAN - version 1.1
+SHERMAN - version 1.2
 Rainbow Six (1998) v1.04 for modern Windows and SteamOS
 =====================================================
 
@@ -12,7 +12,7 @@ be for you.
 
 INSTALL
 -------
-1. Run Sherman-v1.1-Windows-x86_64.exe (the setup).
+1. Run Sherman-v1.2-Windows-x86.exe (the setup).
 2. Rainbow Six folder: your "Tom Clancy's Rainbow Six" folder (the one with RainbowSix.exe,
    v1.04, unprotected, such as the one in the GOG version of the game; the SafeDisc-protected
    RainbowSix.exe installed by the official v1.04 patch cannot be used, nor the v1.00
@@ -58,23 +58,23 @@ The setup copies: the data folder (of data\save only dummy.sav, and the saved ca
 migrating); the music folder (if there is no music, an empty music folder with a note saying
 what to put there); Constants.txt into the new data folder.
 
-(Without the window: Sherman-v1.1-Windows-x86_64.exe --source <folder> --dest <folder> [--migrate]
+(Without the window: Sherman-v1.2-Windows-x86.exe --source <folder> --dest <folder> [--migrate]
 [--plans] [--eaglewatch [<CD folder, or disc image>]] [--ewmigrate] [--ewplans] [--language english|french|german].
 --source can also be the GOG installer.)
 
 
 LINUX AND STEAMOS
 -----------------
-Sherman-v1.1-Linux-x86.AppImage is Sherman's setup for Linux and SteamOS (on a Steam Deck: in
+Sherman-v1.2-Linux-x86.AppImage is Sherman's setup for Linux and SteamOS (on a Steam Deck: in
 Desktop Mode). It works as the Windows setup does: choose your Rainbow Six folder (or the GOG
 installer), and Eagle Watch if you have it, and click Build. It builds Sherman for Linux itself:
 no Wine or Proton, the game's code runs directly, with SDL3 for the window, input, controllers
 and sound, OpenGL for the picture and Sherman's own text drawing.
 1. Make the AppImage runnable (in Dolphin: right-click > Properties > Permissions > "Is
-   executable"; or chmod +x Sherman-v1.1-Linux-x86.AppImage) and open it.
+   executable"; or chmod +x Sherman-v1.2-Linux-x86.AppImage) and open it.
 2. Install Sherman in: ~/.local/share/Sherman is suggested (made when you click Build). The
    rest is as in INSTALL above (the folder choosers are your desktop's own). Without the window:
-   Sherman-v1.1-Linux-x86.AppImage --source <folder> --dest <folder> and the same options as
+   Sherman-v1.2-Linux-x86.AppImage --source <folder> --dest <folder> and the same options as
    the Windows setup.
 3. Run Sherman in the new folder, or open "Rainbow Six.desktop" there ("Eagle Watch.desktop",
    or Sherman -missionpack, for the mission pack). On SteamOS add Sherman to Steam as a
@@ -92,9 +92,30 @@ SAVE PLAN; the multiplayer screens' boxes (address, port, name, chat) are left t
 to Steam's keyboard opened by hand (STEAM + X).
 
 
-WHAT'S IN SHERMAN 1.0
----------------------
-Sherman 1.0 is the first public release. In short:
+NEW IN SHERMAN 1.2
+------------------
+- French and German: the ADVANCED page, the in-game advanced menu, both setups, TextureTool and
+  this readme (see LANGUAGES).
+- Depth of field: the distance softly blurred, sharp where the crosshair is, in the scope's zoom
+  too. On by default: DEPTH OF FIELD on the ADVANCED page and the in-game advanced menu.
+- Weapon and item controls: NEXT WEAPON and NEXT ITEM, each going back first to the weapon or
+  item chosen last (MODERN: the wheel up and down), and NEXT / PREVIOUS WEAPON/ITEM for every
+  slot in turn.
+- The mouse wheel and mouse buttons 4 and 5 can be any action's key.
+- The in-game advanced menu (F9, the graphics menu before) shows a setting's notes, as the
+  ADVANCED page does.
+- Fixed on REMAP CONTROLS: a key could turn up on another action unasked (some actions have a
+  second key the screen doesn't show, such as Delete for Change Magazine); CANCEL could leave an
+  action without its key; a key given to one of Sherman's controls could stay on another control
+  too.
+- Fixed: the planning keys follow AZERTY and other keyboard layouts; the Multiplayer screen's
+  defunct M PLAYER button no longer flashes up as the screen opens.
+- The Windows files are named x86 (Sherman is a 32-bit program).
+
+
+WHAT'S IN SHERMAN
+-----------------
+In short:
 - The whole game recompiled: the setup turns the code of your own RainbowSix.exe (and Eagle
   Watch's RainbowSixMP.exe) into C and compiles it for your computer. Sherman runs the game from
   that, and the original machine code is left out of the copy Sherman carries. The game plays
@@ -107,7 +128,8 @@ Sherman 1.0 is the first public release. In short:
 - Any resolution and aspect ratio: widescreen missions with a wider view (Hor+), menus, films
   and the HUD in their original shape, borderless or windowed, VSync, frame-rate limit.
 - Better pictures: MSAA, anisotropic filtering, water shader, sky dome and smoothed sky
-  gradients, full draw distance, characters always at full detail.
+  gradients, full draw distance, characters always at full detail, depth of field (can be
+  turned off).
 - Game controllers (with rumble), the Steam Deck's controls and on-screen keyboard, MODERN and
   CLASSIC key presets, the GOCODE MENU, raw mouse input and mouse smoothing.
 - An ADVANCED page of settings on the Options screen; everything is kept in Sherman.ini in the
@@ -118,8 +140,9 @@ Sherman 1.0 is the first public release. In short:
 - Mods made for the original game, in the mods folder, which leave the game's own files alone
   (see MODS).
 - Multiplayer on a local network or the internet by address (MANUAL JOIN: the host's address,
-  port 2346), on Windows and on Linux / Steam Deck. The host's firewall must let the game in
-  (TCP 2346 and UDP 2347-2348). When the connection is lost during a mission, the game's
+  port 2346), on Windows and on Linux / Steam Deck. Every player's firewall (the host's and
+  those joining) must let the game in (TCP 2346 and UDP 2347-2348; on Windows, allow Sherman
+  when Windows asks). When the connection is lost during a mission, the game's
   message has no pointer of its own: Sherman draws one, so its OK can be clicked (or Enter).
   A fault of the original game is fixed: on the players who joined, hostages (and other
   characters) cried out as if hit whenever anyone fired (the host's unchanged health reports
@@ -137,6 +160,13 @@ WHAT SHERMAN DOES
 - Its own sound mixer, film player (FFmpeg) and CD music player (the music folder).
 - Game controllers, key presets (CLASSIC, MODERN, CUSTOM), the GOCODE MENU and the ADVANCED
   page of settings on the Options screen.
+- The mouse wheel and mouse buttons 4 and 5 can be any action's key: choose the action on
+  REMAP CONTROLS, then turn the wheel or press the button.
+- Weapons and items (REMAP CONTROLS, ACTION; each can also be set on a controller button):
+  NEXT WEAPON (weapons 1 and 2; MODERN: the wheel up) and NEXT ITEM (items 3 and 4; MODERN: the
+  wheel down) each go back to the weapon or item chosen last, then on to the other one. NEXT
+  WEAPON/ITEM and PREVIOUS WEAPON/ITEM go through every slot in turn (1, 2, 3, 4 ...); they have
+  no key until one is set.
 - No registry use: all game options are stored in Sherman.ini in the Sherman folder, with
   folder paths stored relative to it, so the folder can be moved or copied anywhere.
 - Works without the Voxware voice DLL (multiplayer voice compression is simply off if it is
@@ -148,16 +178,16 @@ game starts with its defaults. Saved campaigns come over if the setup's migrate 
 ticked.
 
 
-GRAPHICS MENU (F9)
-------------------
+IN-GAME ADVANCED MENU (F9)
+--------------------------
 F9 opens a small menu at the top left during a mission, to switch Sherman's settings while
 playing and see (or screenshot) the difference. It has four pages, of settings that take
 effect at once:
-  GRAPHICS  ANTI-ALIASING, TEXTURE FILTERING, SKY, WATER, PIXEL LIGHTING
+  GRAPHICS  ANTI-ALIASING, TEXTURE FILTERING, SKY, WATER, PIXEL LIGHTING, DEPTH OF FIELD
   DISPLAY   VSYNC, FRAME RATE LIMIT, SHOW FPS, HUD POSITION, HUD SCALE
   CONTROLS  MOUSE-LOOK SPEED, RAW MOUSE INPUT, MOUSE SMOOTHING, GAMEPAD LOOK, GAMEPAD Y-AXIS,
             STICK SMOOTHING, GAMEPAD MOVEMENT, GAMEPAD RUMBLE
-  SOUND     MUSIC VOLUME (the CD music)
+  SOUND     MUSIC VOLUME (the CD music), SPEAKERS
 Up and Down choose, Left and Right (or Enter) change. The top row is the page's name: on it,
 Left and Right turn the page (as do Tab, Page Up and Page Down). F9 or Esc close it (Esc only
 closes the menu: press it again for the game's pause menu). On this menu HUD POSITION goes in
@@ -166,11 +196,31 @@ at the bottom shows the picture's resolution, the renderer (OpenGL or Direct3D 1
 the game's Force Software option is on, which Sherman draws on the graphics card just the same)
 and the frame rate. While it is open the game does not see the keyboard. Changes are kept, as on
 the ADVANCED page (where the same settings are, on the game's own screens, which have no
-graphics menu: there F9 stays the game's).
-Its key can be changed on REMAP CONTROLS (OPTION: Graphics Menu). A controller button can be set
+in-game advanced menu: there F9 stays the game's).
+Its key can be changed on REMAP CONTROLS (OPTION: Advanced Menu). A controller button can be set
 for it there too, on the GAMEPAD page (none by default; on a Steam Deck, Steam can put that
 button on a back button): the D-pad or left stick then chooses and changes, A changes too, LB
 and RB turn the page, and B or START closes it.
+
+
+LANGUAGES
+---------
+Sherman's own text is in English, French or German (this file: README.txt, LISEZMOI.txt in
+French, LIESMICH.txt in German).
+- The ADVANCED page and the in-game advanced menu (F9) are in the game's language: the one
+  chosen in the setup's Available Languages. For any other language they are in English. In
+  French the menus are written without accents, as French players asked.
+- The French translation was checked by a French player. The German one has not been checked by
+  a native speaker (the author doesn't speak German and has no German copy of the game):
+  corrections to it are welcome on the project's page.
+- The setup and TextureTool are in your computer's language (English for any language other
+  than French or German). The setup can be told which: --ui-language english, french or german
+  (on Windows: Sherman-v1.2-Windows-x86.exe --ui-language french, from a command prompt).
+- To change a translation of the menus, make a folder lang in the Sherman folder and in it a
+  text file (UTF-8) named french.txt or german.txt, with one line for each text to change:
+  the English text, " = ", then your own (for example: HUD SCALE = TAILLE HUD). Its lines are
+  used in place of Sherman's own; ShermanCore.log says which language the menus are in.
+  Sherman's own translations are the files in the lang folder of the source package.
 
 
 SETTINGS (Sherman.ini, created on first run)
@@ -192,6 +242,8 @@ PixelLighting=1   PIXEL LIGHTING: 1 = LIGHT SOURCES (the light of each map's lam
                   the game's own lighting kept as the base), 2 = ALL LIGHTS (also the lights
                   the maps put in rooms for ambience, with nothing there that gives light),
                   0 = DISABLED
+DepthOfField=1    DEPTH OF FIELD: 1 = the distance softly blurred, sharp where the crosshair is
+                  (in the scope's zoom too: behind the target blurred; the default); 0 = DISABLED
 AnisotropicFiltering=16  texture filtering 1-16 (0 = original, no mipmaps)
 DrawDistance=Original  Original (each mission's own) or Unlimited; the menu's DRAW DISTANCE
                   sets this and RoomCulling together
@@ -211,7 +263,9 @@ RawMouse=1        RAW MOUSE INPUT: mouse-look from the mouse itself (no pointer 
 MouseSmoothing=0  0 = off, 1 = low, 2 = high
 [Gamepad]
 A=Manipulate ...  one line per controller input: the game action it does (None = nothing);
-                  set on REMAP CONTROLS > GAMEPAD. Sherman's own: GoCodeMenu, WeaponCycle
+                  set on REMAP CONTROLS > GAMEPAD. Sherman's own: GoCodeMenu, WeaponCycle,
+                  PreviousWeapon (NEXT / PREVIOUS WEAPON/ITEM), NextWeaponOnly (NEXT WEAPON),
+                  NextEquipment (NEXT ITEM), GraphicsMenu (the in-game advanced menu)
 DPadUpLong=ROESpeed  an input's action when held (a long press); no line = none
 Layout=2          the controller's current default layout has been set up
 Rumble=1          GAMEPAD RUMBLE: 0 = off
@@ -222,13 +276,13 @@ Smoothing=1       STICK SMOOTHING for the right stick: 0 = off, 1 = low, 2 = hig
 Enabled=1         0 = game controllers are not used
 [Keyboard]
 GoCodeMenu=0      the key (virtual-key code) or mouse button held for the GOCODE MENU (0 = none)
-GraphicsMenu=120  the key (or mouse button) for the GRAPHICS MENU (120 = F9; 0 = none)
+GraphicsMenu=120  the key (or mouse button) for the in-game ADVANCED MENU (120 = F9; 0 = none)
 [Audio]
 CDMusic=1         1 = play the soundtrack from the music folder (built in)
 MusicVolume=100   0-100
 Speakers=Surround Surround: the game's 3D sound spread over the speakers when the sound output
                   has 4, 5.1 or 7.1 of them (stereo on a stereo output); Stereo: always stereo
-                  (SPEAKERS on the ADVANCED page and the graphics menu's SOUND page)
+                  (SPEAKERS on the ADVANCED page and the in-game advanced menu's SOUND page)
 [HUD]
 Position=Middle   Middle, BottomLeft, BottomRight or Hidden (the HUD only)
 Scale=Medium      Large (original size), Medium (65%) or Small (35%): HUD, dialogs,
@@ -267,7 +321,7 @@ OneCPU=0          1 = the game on one processor core only, as on the computers o
 
 TEXTURETOOL
 -----------
-TextureTool (TextureTool-v1.0-Windows-x86_64.exe on Windows, TextureTool-v1.0-Linux-x86.AppImage on
+TextureTool (TextureTool-v1.0-Windows-x86.exe on Windows, TextureTool-v1.0-Linux-x86.AppImage on
 Linux and SteamOS; it has its own version number) converts Rainbow Six .RSB pictures to .PNG and back. It
 never changes the game's own files. Both versions make exactly the same files, and a folder
 converted on one system converts back on the other.
@@ -301,7 +355,7 @@ converted on one system converts back on the other.
 - Bigger pictures work: a texture can be replaced by one of a different size. Keep the same shape
   (a 64x128 picture as 128x256), as the game places textures by proportion.
 - Buttons for single files or whole folders; files can also be dropped on the window (on Windows,
-  on the program itself too). From a command prompt: TextureTool-v1.0-Windows-x86_64.exe
+  on the program itself too). From a command prompt: TextureTool-v1.0-Windows-x86.exe
   [-topng | -torsb] <files or folders>; on Linux, from a terminal: ./TextureTool-v1.0-Linux-x86.AppImage
   [-topng | -torsb] <files or folders>.
 - Linux: make it runnable first (in Dolphin: right-click > Properties > Permissions > "Is

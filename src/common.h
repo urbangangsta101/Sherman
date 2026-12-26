@@ -4,9 +4,20 @@
 #pragma once
 // Sherman's own keyboard actions (gamepad.cpp keeps their keys): GOCODE MENU, NEXT WEAPON,
 // PREVIOUS WEAPON; a key's code is its virtual-key code, or one of these for the mouse wheel
-enum { SH_GOCODE, SH_NEXT_WEAPON, SH_PREV_WEAPON, SH_GFXMENU, SH_KEYS };
+// (SH_NEXT_WEAPON / SH_PREV_WEAPON: NEXT / PREVIOUS WEAPON/ITEM; SH_NEXT_EQUIP: NEXT ITEM; SH_NEXT_WPN_ONLY: NEXT WEAPON)
+enum { SH_GOCODE, SH_NEXT_WEAPON, SH_PREV_WEAPON, SH_GFXMENU, SH_NEXT_EQUIP, SH_NEXT_WPN_ONLY, SH_KEYS };
 static const int kWheelUp = 0x1001, kWheelDown = 0x1002;
-#define SHERMAN_VERSION "1.1"
+// The wheel and mouse buttons 4 and 5 as keys of the game's own actions (REMAP CONTROLS): codes
+// past the game's own key codes (its names end at 0xe2) in its key table; Sherman names them and
+// delivers them (menu.cpp, gamepad.cpp)
+static const int kGkWheelUp = 0xf0, kGkWheelDown = 0xf1, kGkMouse4 = 0xf2, kGkMouse5 = 0xf3;
+static inline int MouseGameCode(int vk) {        // (a Sherman key code: kWheelUp.., VK_XBUTTON1/2; 0: none)
+    return vk == kWheelUp ? kGkWheelUp : vk == kWheelDown ? kGkWheelDown : vk == 0x05 ? kGkMouse4 : vk == 0x06 ? kGkMouse5 : 0;
+}
+static inline int MouseVkOfGameCode(int gc) {
+    return gc == kGkWheelUp ? kWheelUp : gc == kGkWheelDown ? kWheelDown : gc == kGkMouse4 ? 0x05 : gc == kGkMouse5 ? 0x06 : 0;
+}
+#define SHERMAN_VERSION "1.2"
 #include "winabi.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -39,6 +50,7 @@ struct Config {
     int  aspectMode    = 0;    // 0 = keep 4:3 (pillarbox), 1 = stretch to fill
     int  widescreen    = 1;    // 1 = 3D view fills the screen width with a wider field of view
     int  fpsLimit      = 0;    // 0 = no limit, otherwise frames per second
+    int  depthOfField  = 1;    // DEPTH OF FIELD: the 3D view blurred with distance, 1 on (renderer.cpp); on by default
     int  disableLOD    = 1;    // 1 = characters always use their most detailed model
     int  fill3D        = 1;    // 1 = in missions the 3D view fills the whole screen and the HUD floats over it
     int  hudPos        = 0;    // 0 = bottom middle, 1 = bottom left, 2 = bottom right, 3 = hidden
@@ -87,6 +99,7 @@ inline void ApplyD3D5FPUState() {
 }
 void ConfigLoad();
 std::string GameDir();
+std::string GameLanguageName();             // the game's language ("English", "French" ...: registry.cpp)
 
 // ---------------------------------------------------------------- pixel formats
 struct PixFmt {

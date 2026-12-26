@@ -5,6 +5,7 @@
 //   TextureTool-vX.X-Linux-x86                       the window
 //   TextureTool-vX.X-Linux-x86 [-topng|-torsb] <files or folders>   no window
 #include "texturetool.h"
+#include "lang.h"
 #include <SDL3/SDL.h>
 #include <atomic>
 #include <cmath>
@@ -40,7 +41,7 @@ static int SDLCALL Work(void*) {
     else if (j.kind == ID_DROP) {
         for (auto& s : j.paths) {
             std::string e = Ext(s);
-            if (IsDir(s)) Log("Drop a folder on the buttons' folder choices instead: " + s);
+            if (IsDir(s)) Log(TRF("Drop a folder on the buttons' folder choices instead: %s", s.c_str()));
             else if (e == ".rsb") FilesToPng({ s });
             else if (e == ".bmp" || e == ".png") FilesToRsb({ s });
         }
@@ -55,7 +56,7 @@ static void Start(int kind, const std::vector<std::string>& paths) {
     s_job.kind = kind; s_job.paths = paths;
     s_busy = true;
     SDL_Thread* t = SDL_CreateThread(Work, "convert", nullptr);
-    if (t) SDL_DetachThread(t); else { s_busy = false; LogLine(std::string("Could not start: ") + SDL_GetError()); }
+    if (t) SDL_DetachThread(t); else { s_busy = false; LogLine(TRF("Could not start: %s", SDL_GetError())); }
 }
 
 // ------------------------------------------------------------------ drawing: text
@@ -162,7 +163,7 @@ static void Button(int id, Rect r, bool enabled) {
     SDL_Color face = !enabled ? SDL_Color{ 238, 238, 238, 255 } : hot && s_down && s_pressed == id ? SDL_Color{ 204, 228, 247, 255 } : hot ? SDL_Color{ 229, 241, 251, 255 } : SDL_Color{ 253, 253, 253, 255 };
     Fill(r.x, r.y, r.w, r.h, face);
     Frame(r.x, r.y, r.w, r.h, !enabled ? SDL_Color{ 204, 204, 204, 255 } : hot ? SDL_Color{ 0, 120, 215, 255 } : SDL_Color{ 173, 173, 173, 255 });
-    const std::string t = kButtonText[id - ID_RSBFILES];
+    const std::string t = TR(kButtonText[id - ID_RSBFILES]);
     DrawText(s_font, t, r.x * K + (r.w * K - TextW(s_font, t)) / 2, (r.y + (r.h - s_font.LineH() / K) / 2) * K, enabled ? kText : kGrey);
 }
 
@@ -233,8 +234,8 @@ static void DrawWindow() {
     SDL_SetRenderDrawColor(s_ren, 240, 240, 240, 255);
     SDL_RenderClear(s_ren);
     float y = 12;
-    for (auto& l : Wrap(s_font, "Turns the game's .RSB textures into PNGs you can edit or upscale, and turns your PNGs back "
-                                "into .RSB files ready for the mods folder. Use the buttons, or drop files here.", 528 * K)) {
+    for (auto& l : Wrap(s_font, TR("Turns the game's .RSB textures into PNGs you can edit or upscale, and turns your PNGs back "
+                                   "into .RSB files ready for the mods folder. Use the buttons, or drop files here."), 528 * K)) {
         DrawText(s_font, l, 16 * K, y * K, kText); y += s_font.LineH() / K;
     }
     for (int i = 0; i < 4; i++) Button(ID_RSBFILES + i, kButtons[i], !s_busy);
@@ -245,8 +246,8 @@ static void DrawWindow() {
 // ------------------------------------------------------------------ choosing files and folders
 static void SDLCALL OnChosen(void* user, const char* const* list, int) {
     if (!list) {                                     // (no chooser could be shown; cancelled: an empty list)
-        LogLine(std::string("Could not show the desktop's file chooser (") + SDL_GetError() + "). Drop the files on this window, "
-                "or give them on the command line: TextureTool [-topng|-torsb] <files or folders>.");
+        LogLine(TRF("Could not show the desktop's file chooser (%s). Drop the files on this window, "
+                    "or give them on the command line: TextureTool [-topng|-torsb] <files or folders>.", SDL_GetError()));
         SDL_Event e = {}; e.type = SDL_EVENT_USER + 2; SDL_PushEvent(&e);
         return;
     }
@@ -257,8 +258,9 @@ static void SDLCALL OnChosen(void* user, const char* const* list, int) {
     SDL_PushEvent(&e);
 }
 static void Choose(int id) {
-    static const SDL_DialogFileFilter rsb[] = { { "RSB pictures (*.rsb)", "rsb;RSB" } };
-    static const SDL_DialogFileFilter img[] = { { "Pictures (*.png, *.bmp)", "png;bmp;PNG;BMP" } };
+    static const std::string rsbName = TR("RSB pictures (*.rsb)"), imgName = TR("Pictures (*.png, *.bmp)");
+    static const SDL_DialogFileFilter rsb[] = { { rsbName.c_str(), "rsb;RSB" } };
+    static const SDL_DialogFileFilter img[] = { { imgName.c_str(), "png;bmp;PNG;BMP" } };
     switch (id) {
     case ID_RSBFILES: SDL_ShowOpenFileDialog(OnChosen, (void*)(intptr_t)id, s_win, rsb, 1, nullptr, true); break;
     case ID_IMGFILES: SDL_ShowOpenFileDialog(OnChosen, (void*)(intptr_t)id, s_win, img, 1, nullptr, true); break;
@@ -267,6 +269,7 @@ static void Choose(int id) {
 }
 
 int main(int argc, char** argv) {
+    lang::Set(lang::SystemLanguage());               // (TextureTool's text: the computer's language)
     if (argc > 1) {                                  // no window
         s_log = [](const std::string& s) { printf("%s\n", s.c_str()); fflush(stdout); };
         return RunCommandLine(argc, argv);
@@ -276,7 +279,7 @@ int main(int argc, char** argv) {
     if (!SDL_Init(SDL_INIT_VIDEO)) { fprintf(stderr, "TextureTool: %s\n", SDL_GetError()); return 1; }
     float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     K = scale >= 1.0f && scale <= 4.0f ? scale : 1.0f;
-    s_win = SDL_CreateWindow("Sherman TextureTool " TOOL_VERSION, (int)(W * K), (int)(H * K), 0);
+    s_win = SDL_CreateWindow((std::string(TR("Sherman TextureTool")) + " " TOOL_VERSION).c_str(), (int)(W * K), (int)(H * K), 0);
     if (!s_win) { fprintf(stderr, "TextureTool: %s\n", SDL_GetError()); return 1; }
     s_ren = SDL_CreateRenderer(s_win, nullptr);
     if (!s_ren) { fprintf(stderr, "TextureTool: %s\n", SDL_GetError()); return 1; }
@@ -290,7 +293,7 @@ int main(int argc, char** argv) {
             switch (e.type) {
             case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 if (!s_busy) run = false;
-                else LogLine("Still converting: close TextureTool when it has finished.");
+                else LogLine(TR("Still converting: close TextureTool when it has finished."));
                 break;
             case SDL_EVENT_MOUSE_MOTION:
                 s_mx_ = e.motion.x / K; s_my_ = e.motion.y / K;
@@ -319,7 +322,7 @@ int main(int argc, char** argv) {
             case SDL_EVENT_DROP_BEGIN: dropped.clear(); break;
             case SDL_EVENT_DROP_FILE: if (e.drop.data) dropped.push_back(e.drop.data); break;
             case SDL_EVENT_DROP_COMPLETE:
-                if (s_busy && !dropped.empty()) LogLine("Still converting: drop them again when it has finished.");
+                if (s_busy && !dropped.empty()) LogLine(TR("Still converting: drop them again when it has finished."));
                 else Start(ID_DROP, dropped);
                 dropped.clear();
                 break;

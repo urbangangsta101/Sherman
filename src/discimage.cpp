@@ -10,6 +10,7 @@
 #ifndef _WIN32
 #define _FILE_OFFSET_BITS 64
 #endif
+#include "lang.h"
 #include "discimage.h"
 #include "setup_core.h"
 #include <cstdio>
@@ -65,7 +66,7 @@ bool RawLayout(const uint8_t* h, int& dataAt) {
 // a .cue sheet: the FILE that TRACK 01 is in, its mode, and its INDEX 01
 bool ReadCue(const std::string& cue, Track& t, std::string& err) {
     std::vector<uint8_t> b;
-    if (!ReadAll(cue, b) || b.size() > (1 << 20)) { err = "the cue sheet could not be read"; return false; }
+    if (!ReadAll(cue, b) || b.size() > (1 << 20)) { err = TR("the cue sheet could not be read"); return false; }
     std::string text(b.begin(), b.end()), file, mode;
     bool inTrack1 = false, found = false;
     long index1 = -1;
@@ -95,19 +96,19 @@ bool ReadCue(const std::string& cue, Track& t, std::string& err) {
             if (sscanf(up.c_str() + 6, "%d %d:%d:%d", &n, &mm, &ss, &ff) == 4 && n == 1) { index1 = (mm * 60 + ss) * 75 + ff; found = true; }
         }
     }
-    if (!found || file.empty()) { err = "the cue sheet has no first track"; return false; }
-    if (mode == "AUDIO") { err = "the disc's first track is music, not data"; return false; }
+    if (!found || file.empty()) { err = TR("the cue sheet has no first track"); return false; }
+    if (mode == "AUDIO") { err = TR("the disc's first track is music, not data"); return false; }
     if (mode == "MODE1/2048" || mode == "MODE2/2048") { t.sectorSize = 2048; t.dataAt = 0; }
     else if (mode == "MODE1/2352") { t.sectorSize = 2352; t.dataAt = 16; }
     else if (mode == "MODE2/2352") { t.sectorSize = 2352; t.dataAt = 24; }
     else if (mode == "MODE2/2336") { t.sectorSize = 2336; t.dataAt = 8; }
-    else { err = "the cue sheet's first track is of a kind Sherman does not read (" + mode + ")"; return false; }
+    else { err = TRF("the cue sheet's first track is of a kind Sherman does not read (%s)", mode.c_str()); return false; }
     // the file beside the cue sheet (a full path in it, as some programs write: its name alone)
     std::string dir = Dir(cue);
     for (auto& c : file) if (c == '/') c = '\\';
     t.file = dir + file;
     if (!IsFile(t.file)) t.file = dir + Base(file);
-    if (!IsFile(t.file)) { err = "the file the cue sheet names (" + Base(file) + ") is not beside it"; return false; }
+    if (!IsFile(t.file)) { err = TRF("the file the cue sheet names (%s) is not beside it", Base(file).c_str()); return false; }
     t.start = (uint64_t)index1 * t.sectorSize;
     return true;
 }
@@ -118,7 +119,7 @@ bool OpenTrack(const std::string& image, Track& t, std::string& err) {
     else {
         t.file = image;
         FILE* f = Open(image);
-        if (!f) { err = "the file could not be opened"; return false; }
+        if (!f) { err = TR("the file could not be opened"); return false; }
         uint8_t h[16] = {};
         size_t n = fread(h, 1, 16, f);
         fclose(f);
@@ -127,11 +128,11 @@ bool OpenTrack(const std::string& image, Track& t, std::string& err) {
         else { t.sectorSize = 2048; t.dataAt = 0; }
     }
     FILE* f = Open(t.file);
-    if (!f) { err = "the file " + Base(t.file) + " could not be opened"; return false; }
+    if (!f) { err = TRF("the file %s could not be opened", Base(t.file).c_str()); return false; }
     uint64_t size = FileSize(f);
     fclose(f);
     t.sectors = size > t.start ? (size - t.start) / t.sectorSize : 0;
-    if (t.sectors < 17) { err = "the file is too short for a CD"; return false; }
+    if (t.sectors < 17) { err = TR("the file is too short for a CD"); return false; }
     return true;
 }
 
@@ -179,9 +180,9 @@ struct Walker {
     bool Dir(uint32_t lba, uint32_t size, const std::string& prefix, int depth) {
         if (depth > 16 || !seen.insert(lba).second) return true;          // (a folder met again: not walked twice)
         uint32_t n = (size + 2047) / 2048;
-        if (n == 0 || n > 4096) { err = "a folder on the disc is damaged"; return false; }
+        if (n == 0 || n > 4096) { err = TR("a folder on the disc is damaged"); return false; }
         std::vector<uint8_t> d((size_t)n * 2048);
-        if (!r.Read(lba, n, d.data())) { err = "a folder on the disc could not be read"; return false; }
+        if (!r.Read(lba, n, d.data())) { err = TR("a folder on the disc could not be read"); return false; }
         std::string lastName; size_t lastIndex = 0; bool lastMore = false;
         for (uint32_t s = 0; s < n; s++) {
             size_t o = (size_t)s * 2048, end = o + 2048;
@@ -189,16 +190,16 @@ struct Walker {
                 const uint8_t* rec = d.data() + o;
                 int len = rec[0];
                 if (len == 0) break;                                       // (the rest of this sector: none)
-                if (len < 34 || o + len > end) { err = "a folder on the disc is damaged"; return false; }
+                if (len < 34 || o + len > end) { err = TR("a folder on the disc is damaged"); return false; }
                 int nl = rec[32];
-                if (33 + nl > len) { err = "a folder on the disc is damaged"; return false; }
+                if (33 + nl > len) { err = TR("a folder on the disc is damaged"); return false; }
                 uint32_t ext = U32(rec + 2), bytes = U32(rec + 10);
                 uint8_t flags = rec[25];
                 o += len;
                 if (nl == 1 && (rec[33] == 0 || rec[33] == 1)) continue;   // (. and ..)
                 std::string name = Name(rec + 33, nl, joliet);
                 if (name.empty()) continue;
-                if (out.size() > 200000) { err = "the disc has too many files"; return false; }
+                if (out.size() > 200000) { err = TR("the disc has too many files"); return false; }
                 if (flags & 2) {
                     Entry e; e.path = prefix + name; e.dir = true;
                     out.push_back(e);
@@ -206,7 +207,7 @@ struct Walker {
                     lastMore = false;
                     continue;
                 }
-                if ((uint64_t)ext + (bytes + 2047ull) / 2048 > r.t.sectors) { err = "a file on the disc lies past the end of the image (" + prefix + name + ")"; return false; }
+                if ((uint64_t)ext + (bytes + 2047ull) / 2048 > r.t.sectors) { err = TRF("a file on the disc lies past the end of the image (%s)", (prefix + name).c_str()); return false; }
                 if (lastMore && name == lastName) {                       // (the next part of a file in several parts)
                     out[lastIndex].extents.push_back({ ext, bytes }); out[lastIndex].size += bytes;
                 } else {
@@ -223,7 +224,7 @@ struct Walker {
 bool Open(const std::string& image, Reader& r, std::string& err) {
     if (!OpenTrack(image, r.t, err)) return false;
     r.f = Open(r.t.file);
-    if (!r.f) { err = "the file " + Base(r.t.file) + " could not be opened"; return false; }
+    if (!r.f) { err = TRF("the file %s could not be opened", Base(r.t.file).c_str()); return false; }
     return true;
 }
 
@@ -249,7 +250,7 @@ bool List(const std::string& image, std::vector<Entry>& out, std::string& err) {
             memcpy(root, vd + 156, 34); have = true; joliet = true;
         }
     }
-    if (!have) { err = "no CD file system was found in it (its first track is not a data track)"; return false; }
+    if (!have) { err = TR("no CD file system was found in it (its first track is not a data track)"); return false; }
     Walker w{ r, joliet, out, err };
     return w.Dir(U32(root + 2), U32(root + 10), "", 0);
 }
@@ -266,24 +267,24 @@ bool Extract(const std::string& image, const std::string& dest, const std::funct
     auto report = [&] { if (progress) progress((int)(done >> 16), (int)(total >> 16) > 0 ? (int)(total >> 16) : 1); };
     for (auto& e : list) {
         std::string to = base + e.path;
-        if (e.dir) { if (!MakeDirs(to)) { err = "could not create " + to; return false; } continue; }
+        if (e.dir) { if (!MakeDirs(to)) { err = TRF("could not create %s", to.c_str()); return false; } continue; }
         MakeDirs(Dir(to));
         FILE* o = fopen(Native(to).c_str(), "wb");
-        if (!o) { err = "could not write " + to; return false; }
+        if (!o) { err = TRF("could not write %s", to.c_str()); return false; }
         bool ok = true;
         for (auto& x : e.extents) {
             uint32_t lba = x.first; uint64_t left = x.second;
             while (left > 0 && ok) {
                 uint32_t n = (uint32_t)std::min<uint64_t>((left + 2047) / 2048, 64);
-                if (!r.Read(lba, n, buf.data())) { err = "the image could not be read (" + e.path + ")"; ok = false; break; }
+                if (!r.Read(lba, n, buf.data())) { err = TRF("the image could not be read (%s)", e.path.c_str()); ok = false; break; }
                 size_t bytes = (size_t)std::min<uint64_t>(left, (uint64_t)n * 2048);
-                if (fwrite(buf.data(), 1, bytes, o) != bytes) { err = "could not write " + to; ok = false; break; }
+                if (fwrite(buf.data(), 1, bytes, o) != bytes) { err = TRF("could not write %s", to.c_str()); ok = false; break; }
                 lba += n; left -= bytes; done += bytes;
                 report();
             }
             if (!ok) break;
         }
-        if (fclose(o) != 0 && ok) { err = "could not write " + to; ok = false; }
+        if (fclose(o) != 0 && ok) { err = TRF("could not write %s", to.c_str()); ok = false; }
         if (!ok) return false;
     }
     return true;

@@ -25,6 +25,7 @@
 //
 // Usage: run it and use its buttons, or drop files on it (or give files and folders on the
 // command line: -topng or -torsb chooses which way for folders).
+#include "lang.h"
 #include "texturetool.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -547,7 +548,7 @@ static void ReadCxp(const std::string& path) {
             }
         }
     }
-    Log("Read " + path + ": " + std::to_string(n) + " see-through pictures");
+    Log(TRF("Read %s: %d see-through pictures", path.c_str(), n));
 }
 static std::string DirOf(const std::string& p);
 static void FindCxp(std::string dir) {
@@ -709,7 +710,7 @@ static void ToPng(const std::string& in, const std::string& outDir, const std::s
         std::string rel = (relDir.empty() ? "" : relDir + SEPS) + NameOf(in);
         std::string out = outDir + SEPS + rel;
         MakeDirs(DirOf(out));
-        if (!plat::Copy(in, out)) { Log("FAILED " + in + ": cannot copy it"); s_failed++; return; }
+        if (!plat::Copy(in, out)) { Log(TRF("FAILED %s: %s", in.c_str(), TR("cannot copy it"))); s_failed++; return; }
         list.Set(rel, "BMP");
         s_copied++;
         return;
@@ -718,10 +719,10 @@ static void ToPng(const std::string& in, const std::string& outDir, const std::s
     std::string out = outDir + SEPS + rel;
     MakeDirs(DirOf(out));
     Pic p; RsbInfo info; std::string err;
-    if (!LoadRsb(in, p, info, err)) { Log("FAILED " + in + ": " + err); s_failed++; return; }
+    if (!LoadRsb(in, p, info, err)) { Log(TRF("FAILED %s: %s", in.c_str(), TR(err.c_str()))); s_failed++; return; }
     Key k = info.bits[3] ? Key() : KeyFor(NameOf(in));   // (4444 pictures have their own alpha)
     if (k.On()) KeyToAlpha(p, k);
-    if (!SavePng(out, p, err)) { Log("FAILED " + in + ": " + err); s_failed++; return; }
+    if (!SavePng(out, p, err)) { Log(TRF("FAILED %s: %s", in.c_str(), TR(err.c_str()))); s_failed++; return; }
     char v[200]; snprintf(v, sizeof v, "RSB2 %d %d %d %d %d %d %d %d %d %d %s", info.paletted ? 1 : 0, info.bits[0], info.bits[1], info.bits[2], info.bits[3],
                           k.r, k.g, k.b, p.w, p.h, NameOf(in).c_str());
     list.Set(rel, v);
@@ -766,12 +767,12 @@ static void ToRsb(const std::string& in, const std::string& srcDir, const std::s
     if (row && *row == "BMP" && Ext(in) == ".bmp") {   // a BMP in the game's files: as it is
         std::string out = outDir + SEPS + rel;
         MakeDirs(DirOf(out));
-        if (!plat::Copy(in, out)) { Log("FAILED " + in + ": cannot copy it"); s_failed++; return; }
+        if (!plat::Copy(in, out)) { Log(TRF("FAILED %s: %s", in.c_str(), TR("cannot copy it"))); s_failed++; return; }
         s_copied++;
         return;
     }
     Pic p; std::string err;
-    if (!(Ext(in) == ".png" ? LoadPng(in, p, err) : LoadBmp(in, p, err))) { Log("FAILED " + in + ": " + err); s_failed++; return; }
+    if (!(Ext(in) == ".png" ? LoadPng(in, p, err) : LoadBmp(in, p, err))) { Log(TRF("FAILED %s: %s", in.c_str(), TR(err.c_str()))); s_failed++; return; }
     RsbInfo info; std::string name = NoExt(NameOf(rel)) + ".RSB";
     bool known = false, keyKnown = false; Key key; int ow = 0, oh = 0;
     if (row) {
@@ -801,19 +802,18 @@ static void ToRsb(const std::string& in, const std::string& srcDir, const std::s
         bool upscaled = !(ow == p.w && oh == p.h) && (ow || oh || p.w > 256 || p.h > 256);
         bool hadAlpha = p.alpha;
         int n = KeyApply(p, k, upscaled);
-        if (!hadAlpha && upscaled) Log("note: " + rel + " is see-through but has no transparency of its own: its parts are found by colour, "
-                                      "which an upscaler blurs. Converting the RSB to PNG and upscaling that is cleaner.");
-        char b[200]; snprintf(b, sizeof b, "%s: see-through (key colour %d %d %d): %d of %d pixels", rel.c_str(), k.r, k.g, k.b, n, p.w * p.h);
-        Log(b);
+        if (!hadAlpha && upscaled) Log(TRF("note: %s is see-through but has no transparency of its own: its parts are found by colour, "
+                                           "which an upscaler blurs. Converting the RSB to PNG and upscaling that is cleaner.", rel.c_str()));
+        Log(TRF("%s: see-through (key colour %d %d %d): %d of %d pixels", rel.c_str(), k.r, k.g, k.b, n, p.w * p.h));
     }
     if (p.alpha && info.bits[3] == 0) {         // transparency in a picture that had none: 4444
         info.bits[0] = info.bits[1] = info.bits[2] = info.bits[3] = 4;
-        Log("note: " + rel + " has transparency; written as 4444" + (known ? " (the original was 565)" : ""));
+        Log(known ? TRF("note: %s has transparency; written as 4444 (the original was 565)", rel.c_str()) : TRF("note: %s has transparency; written as 4444", rel.c_str()));
     }
     if (info.bits[3]) BleedTransparent(p);
     std::string out = outDir + SEPS + (relDir.empty() ? "" : relDir + SEPS) + name;
     MakeDirs(DirOf(out));
-    if (!SaveRsb(out, p, info, err)) { Log("FAILED " + out + ": " + err); s_failed++; return; }
+    if (!SaveRsb(out, p, info, err)) { Log(TRF("FAILED %s: %s", out.c_str(), TR(err.c_str()))); s_failed++; return; }
     s_ok++;
 }
 
@@ -846,14 +846,14 @@ static std::string RsbOutFor(const std::string& imgDir) {
 }
 void FolderToPng(const std::string& d) {
     FindCxp(d);
-    Log("Converting " + d + " to " + d + SEPS + kPngDir + " ...");
+    Log(TRF("Converting %s to %s ...", d.c_str(), (d + SEPS + kPngDir).c_str()));
     List list; MakeDirs(d + SEPS + kPngDir); list.Load(d + SEPS + kPngDir);
     WalkToPng(d, d, "", list);
     list.Save();
 }
 void FolderToRsb(const std::string& d) {
     std::string out = RsbOutFor(d);
-    Log("Converting " + d + " to " + out + " ...");
+    Log(TRF("Converting %s to %s ...", d.c_str(), out.c_str()));
     List list; list.Load(d);
     WalkToRsb(d, d, "", out, list);
 }
@@ -874,8 +874,7 @@ void FilesToRsb(const std::vector<std::string>& fs) {
     }
 }
 void Finish(const char* what) {
-    char b[200]; snprintf(b, sizeof b, "%s: %d converted, %d copied as they are, %d failed.", what, s_ok, s_copied, s_failed);
-    Log(b);
+    Log(TRF("%s: %d converted, %d copied as they are, %d failed.", TR(what), s_ok, s_copied, s_failed));
 }
 
 // ---------------------------------------------------------------- the command line
@@ -891,9 +890,9 @@ int RunCommandLine(int argc, char** argv) {
         if (IsDir(a)) { if (dirWay ? toBmp : true) FolderToPng(a); else FolderToRsb(a); continue; }
         std::string e = Ext(a);
         if (e == ".rsb") FilesToPng({ a }); else if (e == ".bmp" || e == ".png") FilesToRsb({ a });
-        else { printf("skipped %s (not .rsb, .png or .bmp)\n", a.c_str()); }
+        else { printf("%s\n", TRF("skipped %s (not .rsb, .png or .bmp)", a.c_str()).c_str()); }
     }
-    printf("%d converted, %d copied as they are, %d failed\n", s_ok, s_copied, s_failed);
+    printf("%s\n", TRF("%d converted, %d copied as they are, %d failed", s_ok, s_copied, s_failed).c_str());
     return s_failed ? 1 : 0;
 }
 

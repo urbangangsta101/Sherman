@@ -15,7 +15,7 @@ BEGIN
       VALUE "ProductName", "Sherman"
       VALUE "FileVersion", "1.0"
       VALUE "ProductVersion", "1.0"
-      VALUE "OriginalFilename", "TextureTool-v1.0-Windows-x86_64.exe"
+      VALUE "OriginalFilename", "TextureTool-v1.0-Windows-x86.exe"
     END
   END
   BLOCK "VarFileInfo"

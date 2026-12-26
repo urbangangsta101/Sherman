@@ -50,7 +50,7 @@ enum : GLenum {
     GL_FRAMEBUFFER = 0x8D40, GL_READ_FRAMEBUFFER = 0x8CA8, GL_DRAW_FRAMEBUFFER = 0x8CA9, GL_RENDERBUFFER = 0x8D41,
     GL_COLOR_ATTACHMENT0 = 0x8CE0, GL_DEPTH_STENCIL_ATTACHMENT = 0x821A, GL_DEPTH24_STENCIL8 = 0x88F0,
     GL_FRAMEBUFFER_COMPLETE = 0x8CD5, GL_COLOR_BUFFER_BIT = 0x4000, GL_DEPTH_BUFFER_BIT = 0x0100, GL_STENCIL_BUFFER_BIT = 0x0400,
-    GL_MAX_SAMPLES = 0x8D57, GL_NONE = 0,
+    GL_MAX_SAMPLES = 0x8D57, GL_NONE = 0, GL_DEPTH_STENCIL = 0x84F9, GL_UNSIGNED_INT_24_8 = 0x84FA,
     GL_ARRAY_BUFFER = 0x8892, GL_ELEMENT_ARRAY_BUFFER = 0x8893, GL_UNIFORM_BUFFER = 0x8A11, GL_STREAM_DRAW = 0x88E0,
     GL_VERTEX_SHADER = 0x8B31, GL_FRAGMENT_SHADER = 0x8B30, GL_COMPILE_STATUS = 0x8B81, GL_LINK_STATUS = 0x8B82,
     GL_INFO_LOG_LENGTH = 0x8B84, GL_VERSION = 0x1F02, GL_RENDERER = 0x1F01, GL_VENDOR = 0x1F00,
@@ -387,6 +387,45 @@ void main() {
     outColor = vec4(t.rgb, Flags.y != 0 ? t.a : 1.0);
 }
 )GLSL";
+// the depth of field (see gpu_d3d11.cpp's kDofShader); the depth is a single-sample copy
+static const char* kDofPS = R"GLSL(
+in vec2 vUV;
+uniform sampler2D Tex;
+uniform sampler2D Dep;
+out vec4 outColor;
+float ViewDepth(vec2 uv, vec2 size) {
+    ivec2 p = ivec2(clamp(uv * size, vec2(0.0), size - 1.0));
+    return Color.x / (texelFetch(Dep, p, 0).r * Color.z + Color.y);
+}
+float Radius(float z, float sharp) {
+    float t = clamp((z - sharp) / intBitsToFloat(Flags.y), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t) * intBitsToFloat(Flags.x);
+}
+void main() {
+    vec2 size = vec2(textureSize(Tex, 0));
+    vec2 c = (Src.xy + Src.zw) * 0.5;
+    vec2 e = 3.0 / size;
+    float f = ViewDepth(c, size);
+    f = min(f, ViewDepth(c + vec2(e.x, 0.0), size));
+    f = min(f, ViewDepth(c - vec2(e.x, 0.0), size));
+    f = min(f, ViewDepth(c + vec2(0.0, e.y), size));
+    f = min(f, ViewDepth(c - vec2(0.0, e.y), size));
+    float sharp = max(f * intBitsToFloat(Flags.w), Color.w);
+    vec4 c0 = texture(Tex, vUV);
+    float r = Radius(ViewDepth(vUV, size), sharp);
+    if (r < 0.5) { outColor = c0; return; }
+    vec2 px = 1.0 / size;
+    vec3 sum = c0.rgb; float wsum = 1.0;
+    for (int k = 0; k < 24; k++) {
+        float a = float(k) * 2.39996323;
+        float d = sqrt((float(k) + 0.5) / 24.0) * r;
+        vec2 uv = vUV + vec2(cos(a), sin(a)) * d * px;
+        float w = clamp(Radius(ViewDepth(uv, size), sharp) - d + 1.0, 0.0, 1.0);
+        sum += texture(Tex, uv).rgb * w; wsum += w;
+    }
+    outColor = vec4(sum / wsum, c0.a);
+}
+)GLSL";
 static const char* kFillPS = R"GLSL(
 out vec4 outColor;
 void main() { outColor = Color; }
@@ -420,14 +459,14 @@ struct GlTex {
     int w = 0, h = 0, samples = 1;
     bool rt = false, mips = false;
 };
-struct GlDepth { GLuint rb = 0; int w = 0, h = 0, samples = 1; };
+struct GlDepth { GLuint rb = 0; int w = 0, h = 0, samples = 1; GLuint rtex = 0, rfbo = 0; };   // rtex: (readable) a single-sample copy, for the depth of field
 inline GlTex* T(gpu::Tex* t) { return (GlTex*)t; }
 inline GlDepth* D(gpu::Depth* d) { return (GlDepth*)d; }
 
 SDL_Window* s_win = nullptr;
 SDL_GLContext s_ctx = nullptr;
-GLuint s_prog[5] = {};                       // by gpu::Program
-GLint s_targetLoc[5] = {};
+GLuint s_prog[6] = {};                       // by gpu::Program
+GLint s_targetLoc[6] = {};
 GLuint s_ubo[2] = {};                        // the constants: CB (main programs), QCB (quads)
 GLuint s_vao = 0, s_vbo = 0, s_ibo = 0, s_quadVao = 0;
 GLuint s_white = 0;
@@ -475,11 +514,14 @@ bool CreatePrograms() {
     GLuint vs = Compile(GL_VERTEX_SHADER, nullptr, qvs, 2);
     const char* ps[3][2] = { { kQuadBlock, kBlitPS }, { kQuadBlock, kFillPS }, { kQuadBlock, kDimPS } };
     for (int i = 0; i < 3; i++) s_prog[2 + i] = Link(vs, Compile(GL_FRAGMENT_SHADER, nullptr, ps[i], 2));
-    for (int i = 0; i < 5; i++) {
-        if (!s_prog[i]) return false;
+    const char* dof[2] = { kQuadBlock, kDofPS };
+    s_prog[5] = Link(vs, Compile(GL_FRAGMENT_SHADER, nullptr, dof, 2));   // (optional)
+    for (int i = 0; i < 6; i++) {
+        if (!s_prog[i]) { if (i == 5) break; return false; }
         s_targetLoc[i] = glGetUniformLocation(s_prog[i], "Target");
         glUseProgram(s_prog[i]);
         GLint tl = glGetUniformLocation(s_prog[i], "Tex"); if (tl >= 0) glUniform1i(tl, 0);
+        GLint dl = glGetUniformLocation(s_prog[i], "Dep"); if (dl >= 0) glUniform1i(dl, 1);
         GLuint b = glGetUniformBlockIndex(s_prog[i], i < 2 ? "CB" : "QCB");
         if (b != GL_INVALID_INDEX) glUniformBlockBinding(s_prog[i], b, i < 2 ? 0 : 1);
     }
@@ -760,17 +802,36 @@ void DoDraw(const gpu::DrawCall& s, gpu::Topology topo, const gpu::Vertex* v, ui
     else glDrawArrays(mode, 0, (GLsizei)nv);
     glBindVertexArray(0);
 }
+// the depth of field's copy of a depth buffer (multisampled or not) brought up to date
+bool DoDepthCopy(GlDepth* d) {
+    if (!d || !d->rtex || !d->rfbo) return false;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s_depthFbo);
+    glFramebufferRenderbuffer(GL_READ_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, d->rb);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, d->rfbo);
+    glDisable(GL_SCISSOR_TEST);
+    glBlitFramebuffer(0, 0, d->w, d->h, 0, 0, d->w, d->h, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    glFramebufferRenderbuffer(GL_READ_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
+    BindDrawTarget();
+    return true;
+}
 void DoDrawQuad(const gpu::DrawCall& s) {
-    int prog = s.prog == gpu::Program::Fill ? 3 : s.prog == gpu::Program::Dim ? 4 : 2;
+    if (s.prog == gpu::Program::Dof && (!s_prog[5] || !DoDepthCopy(D(s.depthTex)))) return;
+    int prog = s.prog == gpu::Program::Fill ? 3 : s.prog == gpu::Program::Dim ? 4 : s.prog == gpu::Program::Dof ? 5 : 2;
     glUseProgram(s_prog[prog]);
     SetTargetUniform(prog);
     glBindBuffer(GL_UNIFORM_BUFFER, s_ubo[1]);
     glBufferData(GL_UNIFORM_BUFFER, s.constSize, s.consts, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, 1, s_ubo[1]);
-    if (prog == 2) {
+    if (prog == 2 || prog == 5) {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, s.tex ? T(s.tex)->tex : s_white);
         glBindSampler(0, SamplerFor(s.sampler));
+    }
+    if (prog == 5) {
+        glActiveTexture(GL_TEXTURE0 + 1);
+        glBindTexture(GL_TEXTURE_2D, D(s.depthTex)->rtex);
+        glBindSampler(1, 0);
+        glActiveTexture(GL_TEXTURE0);
     }
     SetBlend(s.blend); SetDepth(s.depth); SetRaster(s.raster); SetViewScissor(s.vp, s.scissor);
     glBindVertexArray(s_quadVao);
@@ -893,20 +954,41 @@ Tex* TexMipmapped(Tex* srcp, Tex* mipsp) {
     });
     return (Tex*)m;
 }
-Depth* DepthCreate(int w, int h, int samples) {
+Depth* DepthCreate(int w, int h, int samples, bool readable) {
     GlDepth* d = new GlDepth;
     d->w = w; d->h = h; d->samples = samples > 1 ? samples : 1;
-    Push([d] {
+    Push([d, readable] {
         glGenRenderbuffers(1, &d->rb); glBindRenderbuffer(GL_RENDERBUFFER, d->rb);
         glRenderbufferStorageMultisample(GL_RENDERBUFFER, d->samples > 1 ? d->samples : 0, GL_DEPTH24_STENCIL8, d->w, d->h);
         DoClearDepth(d, 1.0f);
+        if (readable && s_prog[5]) {
+            glGenTextures(1, &d->rtex); glBindTexture(GL_TEXTURE_2D, d->rtex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, d->w, d->h, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glGenFramebuffers(1, &d->rfbo); glBindFramebuffer(GL_FRAMEBUFFER, d->rfbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, d->rtex, 0);
+            glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                Log("depth of field: the graphics card can't read the depth buffer");
+                glDeleteFramebuffers(1, &d->rfbo); glDeleteTextures(1, &d->rtex); d->rfbo = d->rtex = 0;
+            }
+            BindDrawTarget();
+        }
     });
     return (Depth*)d;
 }
 void DepthDestroy(Depth* dp) {
     GlDepth* d = D(dp);
     if (!d) return;
-    Push([d] { if (s_targetDepth == d) s_targetDepth = nullptr; glDeleteRenderbuffers(1, &d->rb); delete d; });
+    Push([d] {
+        if (s_targetDepth == d) s_targetDepth = nullptr;
+        glDeleteRenderbuffers(1, &d->rb);
+        if (d->rfbo) glDeleteFramebuffers(1, &d->rfbo);
+        if (d->rtex) glDeleteTextures(1, &d->rtex);
+        delete d;
+    });
 }
 void SetTarget(Tex* rtp, Depth* dsp) {
     GlTex* rt = T(rtp); GlDepth* ds = D(dsp);
@@ -947,7 +1029,7 @@ void DrawQuad(const DrawCall& s) {
         DoDrawQuad(c.call);
     });
 }
-bool HasProgram(Program) { return true; }
+bool HasProgram(Program p) { return p != Program::Dof || s_prog[5] != 0; }
 void ScreenSize(int& w, int& h) { w = s_callerW; h = s_callerH; }
 bool ScreenResize(int w, int h) {                // (the window's own size)
     s_callerW = w; s_callerH = h;

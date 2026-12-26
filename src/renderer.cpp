@@ -2,6 +2,7 @@
 // ddraw.cpp) drawn on today's graphics cards, and the frame put together on the screen (the
 // widescreen 3D view, the HUD, Sherman's menus, films). What it draws goes to the graphics card
 // through gpu.h (Direct3D 11: gpu_d3d11.cpp).
+#include <algorithm>
 #include "renderer.h"
 #include "platform.h"
 #include <math.h>
@@ -76,9 +77,9 @@ bool Renderer::CreateTex(GpuTex& t, int w, int h, bool renderTarget) {
     return true;
 }
 
-bool Renderer::CreateDepth(GpuDepth& d, int w, int h, int samples) {
+bool Renderer::CreateDepth(GpuDepth& d, int w, int h, int samples, bool readable) {
     d.Release();
-    d.d = gpu::DepthCreate(w, h, samples);
+    d.d = gpu::DepthCreate(w, h, samples, readable);
     if (!d.d) return false;
     d.samples = samples > 1 ? samples : 1; d.w = w; d.h = h;
     return true;
@@ -208,6 +209,12 @@ void Renderer::Draw(const RState& st, gpu::Topology topo, const UVert* v, UINT n
                     const uint16_t* idx, UINT ni) {
     if (m_boundRT == &m_scene) m_sceneDirty = true;
     if (!gpu::Ready() || !m_boundRT || nv == 0) return;
+    if (g_cfg.depthOfField > 0 && m_boundRT == &m_scene && st.vtype != 0 && !st.skyDome && !m_dofSeen && st.proj[11] > 0) {
+        // (the game's projection is scaled: P._34 is not 1, and the scope's zoom makes it smaller)
+        m_dofP[0] = st.proj[10] / st.proj[11]; m_dofP[1] = st.proj[14] / st.proj[11]; m_dofP[2] = st.proj[5] / st.proj[11];
+        m_dofZ[0] = st.clipZ[0]; m_dofZ[1] = st.clipZ[1] != st.clipZ[0] ? st.clipZ[1] : st.clipZ[0] + 1;
+        m_dofSeen = true;
+    }
     CBDraw cb = {};
     memcpy(cb.wv, st.wv, sizeof cb.wv);
     memcpy(cb.proj, st.proj, sizeof cb.proj);
@@ -510,7 +517,7 @@ bool Renderer::EnsureScene(int w, int h) {
     m_scene.w = w; m_scene.h = h; m_scene.renderTarget = true;
     samples = gpu::TexSamples(m_scene.tex);
     m_sceneSamples = samples;
-    if (!CreateDepth(m_sceneDepth, w, h, samples)) return false;
+    if (!CreateDepth(m_sceneDepth, w, h, samples, g_cfg.depthOfField > 0)) return false;
     m_sceneDirty = samples > 1;
     if (want > 1 && samples != want) Log("MSAA %dx not supported by the graphics card, using %dx", want, samples);
     Log("3D view target %dx%d%s", w, h, samples > 1 ? (samples == 2 ? ", MSAA 2x" : samples == 4 ? ", MSAA 4x" : ", MSAA 8x") : "");
@@ -578,6 +585,50 @@ void Renderer::DrawGoCode() {
 }
 bool RendGoCodeRect(float r[4]) { return g_rend.GoCodeRect(r); }
 
+// DEPTH OF FIELD ([Display] DepthOfField=1; the ADVANCED page, the in-game advanced menu). The 3D view blurred
+// with distance, which also softens things appearing in the distance; what the crosshair is on
+// stays sharp, and in the scope's zoom the blur starts close behind it. Returns
+// the picture to show: the 3D view itself when the effect is off or can't be done.
+GpuTex* Renderer::DepthOfField(GpuTex* scene) {
+    bool seen = m_dofSeen;
+    m_dofSeen = false;
+    if (!g_cfg.depthOfField || !seen || !m_sceneDepth.d || !gpu::HasProgram(gpu::Program::Dof)) return scene;
+    float p33 = m_dofP[0], p43 = m_dofP[1], p22 = m_dofP[2];
+    if (!(p33 > 1.0f) || !(p43 < 0.0f)) return scene;          // (not a perspective view)
+    if (!m_dofTex.tex || m_dofTex.w != scene->w || m_dofTex.h != scene->h) {
+        if (!CreateTex(m_dofTex, scene->w, scene->h, true)) return scene;
+    }
+    // distances in the game's units. The scope zooms in smoothly (up to about 5x): as it does,
+    // the blur moves from the distance to just behind what is aimed at, so the target stands out.
+    const float kRadius = 1.4f;                                 // the largest blur, in pixels of a 360-row view
+    const float kStart = 2600;                                  // never blurred nearer than this (not zoomed)
+    const float kRamp = 4000;                                   // from no blur to full
+    if (p22 > 0 && (m_dofFov1 <= 0 || p22 < m_dofFov1)) m_dofFov1 = p22;
+    float zoom = m_dofFov1 > 0 ? (p22 / m_dofFov1 - 1.2f) / 1.3f : 0;   // 0 not zoomed .. 1 zoomed 2.5x or more
+    zoom = zoom < 0 ? 0 : zoom > 1 ? 1 : zoom;
+    float radius = kRadius * scene->h / 360.0f;
+    if (radius > 14) radius = 14;
+    float start = kStart * (1 - zoom), ramp = kRamp * (1 - 0.5f * zoom);
+    float focusMul = 1.3f - 0.18f * zoom;
+    CBQuad q = {};
+    q.dst[0] = -1; q.dst[1] = 1; q.dst[2] = 1; q.dst[3] = -1;
+    q.src[0] = 0; q.src[1] = 0; q.src[2] = 1; q.src[3] = 1;
+    q.color[0] = p43;                                           // view distance = P._43 / (d * (maxZ - minZ) + minZ - P._33) (P / P._34)
+    q.color[1] = m_dofZ[0] - p33;
+    q.color[2] = m_dofZ[1] - m_dofZ[0];
+    q.color[3] = start;
+    memcpy(&q.flags[0], &radius, 4); memcpy(&q.flags[1], &ramp, 4); memcpy(&q.flags[3], &focusMul, 4);
+    gpu::SetTarget(m_dofTex.tex, nullptr);
+    gpu::DrawCall ds = QuadState(gpu::Program::Dof, q, m_dofTex.w, m_dofTex.h);
+    ds.tex = scene->tex; ds.depthTex = m_sceneDepth.d;
+    ds.sampler = SamplerOf(true, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
+    gpu::DrawQuad(ds);
+    gpu::SetTarget(m_target, nullptr);
+    m_dofTex.version++;
+    LogOnce("dof", "depth of field: near %.1f, far %.1f, view %.2f", -p43 / p33, p43 / (1.0f - p33), p22);
+    return &m_dofTex;
+}
+
 HRESULT Renderer::Present(GpuTex* src, bool vsync, GpuTex* scene, float sceneTop, float sceneHeight, bool dimSides) {
     if (!gpu::Ready() || !src || !src->tex) return E_FAIL;
     EnsureSwapchain();
@@ -620,7 +671,7 @@ HRESULT Renderer::Present(GpuTex* src, bool vsync, GpuTex* scene, float sceneTop
             if (!WideView()) { sceneDst.left = pr.left; sceneDst.right = pr.right; }   // the game's own 4:3 place
         }
         float full[4] = { 0, 0, 1, 1 };
-        DrawQuadEx(scene, sceneDst, full, false);
+        DrawQuadEx(scene == &m_scene ? DepthOfField(scene) : scene, sceneDst, full, false);
 
         // The game image (in full-screen 3D: only its 3D area) widened to the screen's shape at
         // game resolution, then scaled up in one go. Dimmed screens get the game's own dim
@@ -782,7 +833,7 @@ HRESULT Renderer::Present(GpuTex* src, bool vsync, GpuTex* scene, float sceneTop
                 titleShown = want;
             }
         }
-        {   // the graphics menu (F9), at the top left
+        {   // the in-game advanced menu (F9), at the top left
             GpuTex* MenuGfxTexture(int k, int fps, int w, int h);
             int k = (int)(m_swapH / 480.0f + 0.5f); if (k < 1) k = 1;
             GpuTex* t = MenuGfxTexture(k, fps, m_swapW, m_swapH);

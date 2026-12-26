@@ -401,7 +401,11 @@ void InputPollHeldKeys() {
 // PLANNING with the MODERN keyboard (any preset but CLASSIC): W/A/S/D move the map, Q and E rotate
 // it, the wheel zooms, the right button deletes the waypoint, F and G a level up and down, Tab the
 // 3D view. The planning screen's own keys (the arrows, PgUp/PgDn, Home/End, Delete, [ ], S) are
-// pressed for them; those keys themselves still work.
+// pressed for them; those keys themselves still work. The letters are keys by their place on the
+// keyboard (a QWERTY keyboard's W A S D Q E F G: Z Q S D A E F G on an AZERTY one), so that they
+// sit the same way on every layout; menu.cpp names them as the layout in use does.
+extern const uint8_t kPlanScan[8] = { 0x11, 0x1F, 0x1E, 0x20, 0x12, 0x10, 0x21, 0x22 };   // (W S A D E Q F G)
+static const UINT kPlanTo[8] = { VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_NEXT, VK_PRIOR, VK_OEM_4, VK_OEM_6 };
 bool GameInPlanning();
 int KeyPresetNow();
 static bool PlanningModern() {
@@ -422,22 +426,22 @@ static bool PlanningKeys(UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP) { InputKey(VK_DELETE, down); return true; }
     UINT to = 0;
-    switch (wp) {
-    case 'W': to = VK_UP; break; case 'S': to = VK_DOWN; break; case 'A': to = VK_LEFT; break; case 'D': to = VK_RIGHT; break;
-    case 'Q': to = VK_PRIOR; break; case 'E': to = VK_NEXT; break;
-    case 'F': to = VK_OEM_4; break; case 'G': to = VK_OEM_6; break; case VK_TAB: to = 'S'; break;
+    if (wp == VK_TAB) to = 'S';
+    else if (!(lp & (1 << 24))) {                 // (by place: the scan code, not an extended key)
+        UINT scan = (UINT)(lp >> 16) & 0xff;
+        for (int i = 0; i < 8; i++) if (scan == kPlanScan[i]) to = kPlanTo[i];
     }
     if (!to) return false;
     InputKey(to, down);
     return true;
 }
 void PadNoteClick();
-bool GfxMenuKey(int vk, bool down, bool repeat, bool mouse); bool GfxMenuOpen();   // menu.cpp: the graphics menu (F9)
-static bool s_gfxAteKey = false;               // a key the graphics menu took: its WM_CHAR is the menu's too
-static bool s_gfxDown[256] = {};               // keys the graphics menu took going down: their release is its too
+bool GfxMenuKey(int vk, bool down, bool repeat, bool mouse); bool GfxMenuOpen();   // menu.cpp: the in-game advanced menu (F9)
+static bool s_gfxAteKey = false;               // a key the in-game advanced menu took: its WM_CHAR is the menu's too
+static bool s_gfxDown[256] = {};               // keys the in-game advanced menu took going down: their release is its too
 static LRESULT CALLBACK GameWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     NoteInputMessage(msg, lp);
-    // the graphics menu (F9, or its key set on REMAP CONTROLS): its key, and every key pressed
+    // the in-game advanced menu (F9, or its key set on REMAP CONTROLS): its key, and every key pressed
     // while it is open (a key let go goes to the game as ever, so that nothing held when it
     // opened stays held)
     if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYUP) {

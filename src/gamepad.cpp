@@ -85,12 +85,12 @@ static const struct { int id; const char* key; } kActions[] = {
     { 39, "Chat" }, { 40, "TeamChat" }, { 22, "Radio" },
     { 30, "AutoAim" }, { 38, "ScreenShot" }, { 49, "Reticule" }, { 44, "ServerControl" },
     // Sherman's own (not the game's: kActionLimit and above)
-    { 100, "GoCodeMenu" }, { 101, "WeaponCycle" }, { 103, "PreviousWeapon" }, { 104, "GraphicsMenu" },
+    { 100, "GoCodeMenu" }, { 101, "WeaponCycle" }, { 103, "PreviousWeapon" }, { 104, "GraphicsMenu" }, { 105, "NextEquipment" }, { 106, "NextWeaponOnly" },
     // the PLANNING screen's (the planning map's keys; moving the map is the right stick's)
     { 204, "PlanRotateClockwise" }, { 205, "PlanRotateCounterClockwise" }, { 206, "PlanZoomIn" }, { 207, "PlanZoomOut" },
     { 208, "PlanDeleteWaypoint" }, { 209, "PlanToggle3D" }, { 210, "PlanLevelUp" }, { 211, "PlanLevelDown" },
 };
-enum { ACT_GOCODE_MENU = 100, ACT_WEAPON_CYCLE = 101, ACT_WEAPON_PREV = 103, ACT_GFX_MENU = 104 };   // (WeaponCycle: the next weapon; GraphicsMenu: F9's menu)
+enum { ACT_GOCODE_MENU = 100, ACT_WEAPON_CYCLE = 101, ACT_WEAPON_PREV = 103, ACT_GFX_MENU = 104, ACT_EQUIP_CYCLE = 105, ACT_WEAPON_ONLY = 106 };   // (WeaponCycle: the next weapon; GraphicsMenu: F9's menu)
 static const int kActionLimit = 0x34;           // the game counts 52 actions
 
 // the rows of the REMAP CONTROLS screen: action of each row, per section (as the game's own
@@ -136,11 +136,14 @@ static int s_bind[IN_COUNT];                    // input -> action (0 = none)
 static int s_long[IN_COUNT];                    // input held a moment -> action (0 = none: the input acts at once)
 // Sherman's own keyboard actions (REMAP CONTROLS, KEYBOARD & MOUSE page): a key or mouse button
 // each (0: none; kWheelUp/kWheelDown: the mouse wheel): GOCODE MENU, NEXT WEAPON, PREVIOUS WEAPON,
-// GRAPHICS MENU (F9 in both presets)
+// ADVANCED MENU (F9 in both presets)
 static int s_shKey[SH_KEYS] = {};
-static const char* const kShKeyIni[SH_KEYS] = { "GoCodeMenu", "NextWeapon", "PreviousWeapon", "GraphicsMenu" };
-static const int kShModern[SH_KEYS] = { VK_SPACE, kWheelUp, kWheelDown, VK_F1 + 8 };
-static const int kShClassic[SH_KEYS] = { 0, 0, 0, VK_F1 + 8 };
+static const char* const kShKeyIni[SH_KEYS] = { "GoCodeMenu", "NextWeapon", "PreviousWeapon", "GraphicsMenu", "NextEquipment", "NextWeaponOnly" };   // (names in Sherman.ini as in earlier versions: GraphicsMenu is the ADVANCED MENU key)
+// MODERN: Space GOCODE MENU, F9 ADVANCED MENU, the wheel up NEXT WEAPON and down NEXT ITEM (NEXT /
+// PREVIOUS WEAPON/ITEM: none); kShModernV1: MODERN's earlier form (the wheel: NEXT / PREVIOUS WEAPON/ITEM)
+static const int kShModern[SH_KEYS] = { VK_SPACE, 0, 0, VK_F1 + 8, kWheelDown, kWheelUp };
+static const int kShModernV1[SH_KEYS] = { VK_SPACE, kWheelUp, kWheelDown, VK_F1 + 8, 0, 0 };
+static const int kShClassic[SH_KEYS] = { 0, 0, 0, VK_F1 + 8, 0, 0 };
 #define s_goKey s_shKey[SH_GOCODE]
 
 const char* PadInputName(int in) { return in >= 0 && in < IN_ALL ? kInputs[in].name : ""; }
@@ -149,6 +152,7 @@ void PadDefaultBindings(int* bind, int* lng) { for (int i = 0; i < IN_COUNT; i++
 void PadGetBindings(int* bind, int* lng) { for (int i = 0; i < IN_COUNT; i++) { bind[i] = s_bind[i]; lng[i] = s_long[i]; } }
 int PadGoCodeKey() { return s_goKey; }
 int PadShKey(int i) { return i >= 0 && i < SH_KEYS ? s_shKey[i] : 0; }
+bool PadShIsModernV1() { for (int i = 0; i < SH_KEYS; i++) if (s_shKey[i] != kShModernV1[i]) return false; return true; }
 void PadShPreset(int preset, int* out) { for (int i = 0; i < SH_KEYS; i++) out[i] = preset == 1 ? kShModern[i] : kShClassic[i]; }
 
 static const char* ActionKey(int id) {
@@ -832,9 +836,41 @@ static void NavigateOrScroll(int dir) {
 // The Multiplayer screen's M PLAYER button started the Mplayer.com client (mplaynow.exe), a
 // service long gone; pressing it only closed the game. It is hidden (not drawn, not pressable):
 // the fifth button of the screen's left column (24,211 133x24), and the screen redrawn.
+// The screen draws its first picture before this runs from PadFrame, so the flip that would
+// show that picture asks first (PadHideBeforeFlip): the button is hidden there and the picture
+// held back until the screen has been redrawn without it.
+static bool s_mpRedrawDue = false;
+static uint8_t* MplayerButton(uint8_t* root) {
+    if (Vtbl(root) != g_game->multiplayerVtbl || !Readable(root, 0x28)) return nullptr;
+    int cnt = *(int*)(root + 0x20);
+    uint8_t** kids = *(uint8_t***)(root + 0x24);
+    if (cnt <= 0 || cnt > 256 || !Readable(kids, cnt * 4)) return nullptr;
+    for (int i = 0; i < cnt; i++) {
+        uint8_t* k = kids[i];
+        if (!k || !Readable(k, 0x28) || Vtbl(k) != g_game->buttonVtbl || !k[0x1c]) continue;
+        if (*(int*)(k + 0x10) == 24 && *(int*)(k + 0x14) == 211 && *(int*)(k + 8) == 133 && *(int*)(k + 0xc) == 24) return k;
+    }
+    return nullptr;
+}
+// (ddraw.cpp, a flip, before the picture is shown) true: don't show this picture
+bool PadHideBeforeFlip() {
+    static int held = 0;
+    uint8_t* root = Receiver();
+    if (uint8_t* k = MplayerButton(root)) { k[0x1c] = 0; s_mpRedrawDue = true; held = 0; }
+    if (!s_mpRedrawDue || Vtbl(root) != g_game->multiplayerVtbl) { s_mpRedrawDue = false; return false; }
+    return ++held <= 4;                         // (at most a few pictures: never stuck)
+}
 static void HideDefunctButtons() {
     uint8_t* root = Receiver();
     if (Vtbl(root) != g_game->multiplayerVtbl || !Readable(root, 0x28)) return;
+    if (s_mpRedrawDue) {                        // (hidden at the flip: the redraw is due)
+        s_mpRedrawDue = false;
+        typedef void (__fastcall* RedrawFn)(uint8_t* self, void*);
+        ((RedrawFn)(*(uint32_t**)root)[0x28 / 4])(root, nullptr);
+        static bool logged = false;
+        if (!logged) { logged = true; Log("menu: the Multiplayer screen's M PLAYER button (Mplayer.com, defunct) is hidden"); }
+        return;
+    }
     int cnt = *(int*)(root + 0x20);
     uint8_t** kids = *(uint8_t***)(root + 0x24);
     if (cnt <= 0 || cnt > 256 || !Readable(kids, cnt * 4)) return;
@@ -911,23 +947,31 @@ bool RendGoCodeRect(float r[4]);                // the GOCODE MENU on screen, as
 
 static bool s_mapFull = false;                  // the full-screen map is up (its toggle was pressed)
 bool PadMapFullscreen() { return s_mapFull && GameInMission(); }
-static int s_weapon = 0;                        // CYCLE WEAPONS: the weapon chosen last (0-3: 1-4)
+static int s_weapon = 0;                        // the weapon or item chosen last (0-3: slots 1-4)
+static int s_lastWeapon = 0, s_lastItem = 2;     // the weapon (0-1) and the item (2-3) chosen last (NEXT WEAPON, NEXT ITEM)
+static void NoteSlot(int slot) { s_weapon = slot; if (slot < 2) s_lastWeapon = slot; else s_lastItem = slot;  }
 static void NoteGameAction(int a) {             // an action the player gave (controller or keyboard)
     if (a == 25) s_mapFull = !s_mapFull;
-    if (a >= 18 && a <= 21) s_weapon = a - 18;
+    if (a >= 18 && a <= 21) NoteSlot(a - 18);
 }
 void PadNoteKeyAction(int a, bool down) { if (down) NoteGameAction(a); }   // (the game's key table)
-void PadMissionStarted() { s_mapFull = false; s_weapon = 0; }
+void PadMissionStarted() { s_mapFull = false; s_weapon = 0; s_lastWeapon = 0; s_lastItem = 2; }
 
 static void GoCodeTrigger(bool down, int in);
-bool GfxMenuOpen(); bool GfxMenuAllowed(); void GfxMenuToggle(); void GfxMenuNav(int what);   // menu.cpp: the graphics menu
-void PadWeaponStep(int dir) {
-    s_weapon = (s_weapon + (dir > 0 ? 1 : 3)) % 4;
-    GameInjectAction(18 + s_weapon, true);
-    s_tapUps.push_back({ plat::TickCount() + 60, 18 + s_weapon });
+bool GfxMenuOpen(); bool GfxMenuAllowed(); void GfxMenuToggle(); void GfxMenuNav(int what);   // menu.cpp: the in-game advanced menu
+static void SelectSlot(int slot) {               // (as the game's own key for it, tapped)
+    NoteSlot(slot);
+    GameInjectAction(18 + slot, true);
+    s_tapUps.push_back({ plat::TickCount() + 60, 18 + slot });
 }
+// NEXT / PREVIOUS WEAPON/ITEM: every slot in turn: 1, 2, 3, 4, 1 ... (previous: 4, 3, 2, 1 ...)
+void PadWeaponStep(int dir) { SelectSlot((s_weapon + (dir > 0 ? 1 : 3)) % 4); }
+// NEXT ITEM (issue #12): the item slots only, 3, 4, 3 ...; from a weapon, the item chosen last
+void PadEquipStep() { SelectSlot(s_weapon < 2 ? s_lastItem : s_weapon == 2 ? 3 : 2); }
+// NEXT WEAPON: the weapon slots only, 1, 2, 1 ...; from an item, the weapon chosen last
+void PadWeaponOnlyStep() { SelectSlot(s_weapon >= 2 ? s_lastWeapon : s_weapon == 0 ? 1 : 0); }
 static void ActionDown(int in, int a) {
-    if (a == ACT_GFX_MENU) return;             // (the graphics menu: PadFrame, everywhere)
+    if (a == ACT_GFX_MENU) return;             // (the in-game advanced menu: PadFrame, everywhere)
     s_heldAction[in] = a;
     if (a == ACT_GOCODE_MENU) { GoCodeTrigger(true, in); return; }
     if (a == ACT_WEAPON_CYCLE || a == ACT_WEAPON_PREV) {   // the next weapon: 1, 2, 3, 4, 1 ... (previous: 4, 3, 2, 1, 4 ...)
@@ -935,6 +979,8 @@ static void ActionDown(int in, int a) {
         s_heldAction[in] = 0;
         return;
     }
+    if (a == ACT_EQUIP_CYCLE) { PadEquipStep(); s_heldAction[in] = 0; return; }        // (items: 3, 4, 3 ...)
+    if (a == ACT_WEAPON_ONLY) { PadWeaponOnlyStep(); s_heldAction[in] = 0; return; }   // (weapons: 1, 2, 1 ...)
     NoteGameAction(a);
     GameInjectAction(a, true);                  // (crouch too: held, as the game's key is)
 }
@@ -946,7 +992,7 @@ static void ActionUp(int in) {
 }
 // a short press of an input that also has a long press: the action pressed and let go
 static void ActionTap(int a, int in) {
-    if (a == ACT_GOCODE_MENU || a == ACT_GFX_MENU) return;   // (a menu held for no time; the graphics menu: PadFrame)
+    if (a == ACT_GOCODE_MENU || a == ACT_GFX_MENU) return;   // (a menu held for no time; the in-game advanced menu: PadFrame)
     ActionDown(in, a);
     if (s_heldAction[in]) { s_heldAction[in] = 0; s_tapUps.push_back({ plat::TickCount() + 60, a }); }
 }
@@ -1072,14 +1118,30 @@ bool GoCodeMenuInput(int vk, bool down, bool repeat) {
         if (down) { int z = vk == kWheelUp ? 41 : 42; GameInjectAction(z, true); s_tapUps.push_back({ plat::TickCount() + 60, z }); }
         return true;
     }
-    // NEXT WEAPON / PREVIOUS WEAPON keys (in a mission, the menu not open)
+    // NEXT / PREVIOUS WEAPON/ITEM, NEXT ITEM and NEXT WEAPON keys (in a mission, the menu not open)
     if (!s_go.open && vk && (vk == s_shKey[SH_NEXT_WEAPON] || vk == s_shKey[SH_PREV_WEAPON]) && GameInMission()) {
         if (down && !repeat) PadWeaponStep(vk == s_shKey[SH_NEXT_WEAPON] ? 1 : -1);
+        return true;
+    }
+    if (!s_go.open && vk && (vk == s_shKey[SH_NEXT_EQUIP] || vk == s_shKey[SH_NEXT_WPN_ONLY]) && GameInMission()) {
+        if (down && !repeat) { if (vk == s_shKey[SH_NEXT_EQUIP]) PadEquipStep(); else PadWeaponOnlyStep(); }
         return true;
     }
     if (s_goKey && vk == s_goKey && (GameInMission() || s_go.open)) {
         if (!repeat) { if (down) GoCodeTrigger(true, -2); else if (s_go.trig == -2) GoCodeTrigger(false, -2); else s_go.latch = false; }
         return true;
+    }
+    // the wheel or mouse button 4 or 5 as the key of one of the game's actions (REMAP CONTROLS): that
+    // action, as a key would give it (the wheel: a short press)
+    if (!s_go.open && GameInMission()) {
+        int KeyActionOf(int code);                   // (camera.cpp: the key table, known from the game's start)
+        int gc = MouseGameCode(vk), a = gc ? KeyActionOf(gc) : 0;
+        if (a > 0 && a < kActionLimit) {
+            if (down && !repeat) NoteGameAction(a);  // (a weapon or item chosen: remembered)
+            if (vk == kWheelUp || vk == kWheelDown) { if (down) { GameInjectAction(a, true); s_tapUps.push_back({ plat::TickCount() + 60, a }); } }
+            else if (!repeat) GameInjectAction(a, down);
+            return true;
+        }
     }
     if (!s_go.open) return false;
     if (!down) return true;                     // (releases: kept for the game until the menu closes, input.cpp)
@@ -1173,7 +1235,7 @@ void PadFrame() {
         if (MenuPadCapture(s_pad.held, pressed)) { ReleaseMenu(); return; }
     }
 
-    // the graphics menu (F9's): its input (GRAPHICS MENU, none by default) opens and closes it in a
+    // the in-game advanced menu (F9's): its input (ADVANCED MENU, none by default) opens and closes it in a
     // mission (not on the game's menus); while it is open the controller is its own: up/down choose, left/right change, A
     // changes too, B or START close it (what was held when it opened is let go first)
     {

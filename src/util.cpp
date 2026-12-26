@@ -121,6 +121,7 @@ void ConfigLoad() {
     g_cfg.widescreen     = geti("Display", "Widescreen", g_cfg.widescreen);
     g_cfg.fpsLimit       = geti("Display", "FrameRateLimit", g_cfg.fpsLimit);
     if (g_cfg.fpsLimit < 0) g_cfg.fpsLimit = 0;
+    g_cfg.depthOfField   = geti("Display", "DepthOfField", g_cfg.depthOfField) != 0 ? 1 : 0;   // (any value but 0: on)
     g_cfg.disableLOD     = geti("Display", "DisableLOD", g_cfg.disableLOD);
     g_cfg.fill3D         = geti("Display", "FullScreen3D", g_cfg.fill3D);
     g_cfg.msaa           = geti("Display", "MSAA", g_cfg.msaa);

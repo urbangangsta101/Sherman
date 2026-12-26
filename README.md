@@ -29,9 +29,9 @@ testing. If you don't like the idea of a program written with AI, Sherman may no
 
 | | |
 |---|---|
-| **Windows 10/11** | [Sherman-v1.1-Windows-x86_64.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.1/Sherman-v1.1-Windows-x86_64.zip) (setup, TextureTool and readme) |
-| **Linux / SteamOS** | [Sherman-v1.1-Linux-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.1/Sherman-v1.1-Linux-x86.zip) (the setup, an AppImage) |
-| **Source code** | [Sherman-v1.1-source.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.1/Sherman-v1.1-source.zip) (also this repository) |
+| **Windows 10/11** | [Sherman-v1.2-Windows-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.2/Sherman-v1.2-Windows-x86.zip) (setup, TextureTool and readme) |
+| **Linux / SteamOS** | [Sherman-v1.2-Linux-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.2/Sherman-v1.2-Linux-x86.zip) (the setup and TextureTool, AppImages, and readme) |
+| **Source code** | [Sherman-v1.2-source.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.2/Sherman-v1.2-source.zip) (also this repository) |
 
 All releases: [Releases](https://github.com/urbangangsta101/Sherman/releases)
 
@@ -75,11 +75,16 @@ Red Storm Entertainment.
 - **Any resolution, widescreen.** Missions fill a widescreen with a wider view (Hor+). Menus, films and the HUD
   keep their original shape. You can play borderless or windowed, with VSync and a frame-rate limit.
 - **Better pictures.** You get MSAA, anisotropic filtering, a water shader, a sky dome with smoothed gradients,
-  pixel lighting from each map's lamps and windows, unlimited draw distance and characters at full detail.
-- **A graphics menu in missions.** Press F9 to change the graphics, display, controls and sound settings
+  pixel lighting from each map's lamps and windows, depth of field (sharp where you aim, in the scope's zoom
+  too), unlimited draw distance and characters at full detail.
+- **An advanced menu in missions.** Press F9 to change the graphics, display, controls and sound settings
   while you play, with the resolution, renderer and frame rate shown.
+- **English, French and German.** Sherman's menus, both setups, TextureTool and the readme are translated;
+  the menus follow the game's language.
 - **Controllers and the Steam Deck.** Gamepads are supported, with rumble, remappable buttons, the GOCODE MENU, and the Deck's
   on-screen keyboard for text boxes. There are also MODERN and CLASSIC key presets, raw mouse input and mouse smoothing.
+- **Weapon and item controls.** NEXT WEAPON and NEXT ITEM remember the weapon and item you chose last (MODERN puts
+  them on the mouse wheel), and the mouse wheel and buttons 4 and 5 can be any action's key.
 - **Settings in one place.** An ADVANCED page on the Options screen, and Sherman.ini in the Sherman folder
   (no registry), so the folder can be moved or copied anywhere.
 - **Sound and films.** Sherman has its own sound mixer, with surround sound on 4, 5.1 and 7.1 speakers, a CD-music
@@ -93,7 +98,7 @@ Red Storm Entertainment.
 
 ## Installing
 
-**Windows:** unzip, run `Sherman-v1.1-Windows-x86_64.exe`, choose your Rainbow Six folder (or the GOG
+**Windows:** unzip, run `Sherman-v1.2-Windows-x86.exe`, choose your Rainbow Six folder (or the GOG
 installer) and click **Build**. Then run `Sherman.exe` in the new folder.
 
 **Linux / SteamOS** (on a Steam Deck, in Desktop Mode): unzip, make the AppImage executable, open it, and do the same. Run
@@ -101,7 +106,8 @@ installer) and click **Build**. Then run `Sherman.exe` in the new folder.
 (add `-missionpack` to the launch options for Eagle Watch).
 
 The setup recompiles the game first, which takes about a minute (two with Eagle Watch). The full instructions, all the
-settings and the texture-pack guide are in [README.txt](README.txt).
+settings and the texture-pack guide are in [README.txt](README.txt) (in French: [LISEZMOI.txt](LISEZMOI.txt); in German:
+[LIESMICH.txt](LIESMICH.txt)).
 
 ## Building from source
 

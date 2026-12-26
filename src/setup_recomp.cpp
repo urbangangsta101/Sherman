@@ -5,6 +5,7 @@
 // from that: an installation without it is not finished (the setup stops with the reason), and
 // Sherman will not start without it. Nothing of it is in the setup itself: it is made from the
 // player's copy.
+#include "lang.h"
 #include "setup_core.h"
 #include "recomp/rc_game.h"
 #include "recomp/rc_retire.h"
@@ -37,11 +38,9 @@ static void Retire(GameImage& img, const rc::GenStats& st, const GameAddrs& g, b
         if (va > st.codeLo || va + sec.data.size() <= st.codeLo) continue;     // (the code section only)
         rc::RetireStats rs;
         rc::RetireCode(st, RcOptionsFor(g), va, sec.data, rs);
-        char line[240];
-        snprintf(line, sizeof line, "  %s: the original code left out (%u KB of its %u KB of instructions; kept: %u bytes the game reads as data, %u that Sherman checks).",
-                 eagleWatch ? "Eagle Watch" : "Rainbow Six", (unsigned)(rs.retired / 1024), (unsigned)(rs.code / 1024),
-                 (unsigned)rs.keptData, (unsigned)(rs.keptHooks + rs.keptRedirects + rs.keptUnpatched));
-        s_h->status(line, false);
+        s_h->status(TRF("  %s: the original code left out (%u KB of its %u KB of instructions; kept: %u bytes the game reads as data, %u that Sherman checks).",
+                        eagleWatch ? "Eagle Watch" : "Rainbow Six", (unsigned)(rs.retired / 1024), (unsigned)(rs.code / 1024),
+                        (unsigned)rs.keptData, (unsigned)(rs.keptHooks + rs.keptRedirects + rs.keptUnpatched)), false);
         return;
     }
 }
@@ -53,39 +52,37 @@ static bool RecompileOne(const std::string& dst, const std::vector<uint8_t>& exe
     rc::Image im;
     if (!im.Load(exe, why)) return false;
     const GameAddrs* g = RcGameByStamp(im.stamp);
-    if (!g) { why = "not a game Sherman knows"; return false; }
+    if (!g) { why = TR("not a game Sherman knows"); return false; }
     s_passes = 0; s_base = step * 100;
     rc::Analysis an;
     rc::Analyze(im, an, AnalysisProgress);
     std::string work = dst + "Sherman setup - recompiling\\";
     if (IsDir(work)) DeleteTree(work);
-    if (!MakeDirs(work)) { why = "could not create " + work; return false; }
+    if (!MakeDirs(work)) { why = TRF("could not create %s", work.c_str()); return false; }
     bool ok = false;
     rc::GenStats st;
     std::string out;
     if (!WriteAll(work + "rc_abi.h", kRcAbiH, sizeof kRcAbiH - 1) || !WriteAll(work + "rc_gen.h", kRcGenH, sizeof kRcGenH - 1))
-        why = "could not write in " + work;
+        why = TRF("could not write in %s", work.c_str());
     else if (!WriteC(work + "rc_game.c", im, an, *g, st))
-        why = "could not write " + work + "rc_game.c (is the disk full?)";
+        why = TRF("could not write %s (is the disk full?)", (work + "rc_game.c").c_str());
     else if (!s_h->writeCompiler(work))
-        why = "this setup program is damaged (TinyCC is missing from it)";
+        why = TR("this setup program is damaged (TinyCC is missing from it)");
     else {
         s_h->progress(s_base + 90, s_total);
         ok = s_h->runCompiler(work, { "-nostdinc", "-nostdlib", "-shared", "-I.", "rc_game.c", "libtcc1.a", "-o", "recompiled.so" }, out);
         if (!ok) {
             while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
-            why = "TinyCC stopped" + (out.empty() ? std::string() : ": " + out.substr(0, 300));
+            why = std::string(TR("TinyCC stopped")) + (out.empty() ? std::string() : ": " + out.substr(0, 300));
         } else if (!IsFile(work + "recompiled.so") || !Rename(work + "recompiled.so", dst + lib)) {
-            ok = false; why = std::string("could not write ") + dst + lib;
+            ok = false; why = TRF("could not write %s", (dst + lib).c_str());
         }
     }
     DeleteTree(work);
     if (!ok) return false;
     s_h->progress(s_base + 100, s_total);
-    char line[200];
-    snprintf(line, sizeof line, "  %s: %u of the game's %u functions recompiled (%s).", eagleWatch ? "Eagle Watch" : "Rainbow Six",
-             (unsigned)st.recompiled, (unsigned)st.total, lib);
-    s_h->status(line, false);
+    s_h->status(TRF("  %s: %u of the game's %u functions recompiled (%s).", eagleWatch ? "Eagle Watch" : "Rainbow Six",
+                    (unsigned)st.recompiled, (unsigned)st.total, lib), false);
     Retire(img, st, *g, eagleWatch);
     return true;
 }
@@ -94,14 +91,14 @@ bool SetupRecompile(const std::string& dst, const std::vector<uint8_t>& exe, con
                     GameImage& img, GameImage* ewImg) {
     s_h = &h;
     s_total = ewExe ? 200 : 100;
-    h.status(std::string("Recompiling the game's code for this computer") + (ewExe ? " (Rainbow Six, then Eagle Watch)" : "") + " ...", false);
+    h.status(ewExe ? TR("Recompiling the game's code for this computer (Rainbow Six, then Eagle Watch) ...") : TR("Recompiling the game's code for this computer ..."), false);
     std::string why;
     if (!RecompileOne(dst, exe, false, 0, why, img)) {
-        h.status("Rainbow Six could not be recompiled: " + why + ". Sherman runs the game only from its recompiled code, so it is not installed.", true);
+        h.status(TRF("Rainbow Six could not be recompiled: %s. Sherman runs the game only from its recompiled code, so it is not installed.", why.c_str()), true);
         return false;
     }
     if (ewExe && ewImg && !RecompileOne(dst, *ewExe, true, 1, why, *ewImg)) {
-        h.status("Eagle Watch could not be recompiled: " + why + ". Sherman runs the game only from its recompiled code, so Eagle Watch is not installed.", true);
+        h.status(TRF("Eagle Watch could not be recompiled: %s. Sherman runs the game only from its recompiled code, so Eagle Watch is not installed.", why.c_str()), true);
         return false;
     }
     h.progress(s_total, s_total);

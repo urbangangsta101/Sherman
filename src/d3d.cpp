@@ -145,7 +145,7 @@ STDMETHODIMP D3D::CreateDevice(REFCLSID clsid, IDirectDrawSurface* surf, IDirect
     Surface* s = Surface::From(surf);
     if (!s) { Log("CreateDevice: unknown surface"); return DDERR_INVALIDPARAMS; }
     { unsigned short cw; __asm__ volatile("fnstcw %0" : "=m"(cw)); Log("FPU control word at device creation: 0x%04x", cw); ApplyD3D5FPUState(); }
-    extern bool g_gameSoftwareDevice; g_gameSoftwareDevice = clsid != IID_IDirect3DHALDevice;   // (the game's "software" device: drawn the same way, shown as SW on the graphics menu)
+    extern bool g_gameSoftwareDevice; g_gameSoftwareDevice = clsid != IID_IDirect3DHALDevice;   // (the game's "software" device: drawn the same way, shown as SW on the in-game advanced menu)
     Log("CreateDevice on %dx%d surface (%s, %s)", s->w, s->h, clsid == IID_IDirect3DHALDevice ? "HAL" : "other",
         s->isPrimary ? "front buffer" : s->isBack ? "back buffer" : "offscreen");
     s->isRT = true;

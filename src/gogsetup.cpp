@@ -17,6 +17,7 @@
 // their own structure: the one place in the first block where exactly as many well-formed file
 // entries as the header counts follow one another (the entries before them are of other kinds
 // whose layout Sherman does not need).
+#include "lang.h"
 #include "gogsetup.h"
 #include <cstdio>
 #include <cstdint>
@@ -125,24 +126,24 @@ bool Lzma2(const uint8_t* in, size_t n, std::vector<uint8_t>& out, size_t expect
 // one of the header's blocks at off; next: where the one after it starts
 bool ReadBlock(Reader& r, uint64_t off, std::vector<uint8_t>& out, uint64_t& next, std::string& err) {
     std::vector<uint8_t> h;
-    if (!r.Read(off, 9, h)) { err = "the installer is cut short"; return false; }
+    if (!r.Read(off, 9, h)) { err = TR("the installer is cut short"); return false; }
     uint32_t crc = U32(h.data()), stored = U32(h.data() + 4);
     bool compressed = h[8] != 0;
-    if (tinf_crc32(h.data() + 4, 5) != crc) { err = "the installer's header is damaged (checksum)"; return false; }
+    if (tinf_crc32(h.data() + 4, 5) != crc) { err = TR("the installer's header is damaged (checksum)"); return false; }
     std::vector<uint8_t> raw;
-    if (!r.Read(off + 9, stored, raw)) { err = "the installer is cut short"; return false; }
+    if (!r.Read(off + 9, stored, raw)) { err = TR("the installer is cut short"); return false; }
     std::vector<uint8_t> data; data.reserve(stored);
     for (size_t p = 0; p < raw.size();) {
-        if (raw.size() - p < 4) { err = "the installer's header is damaged"; return false; }
+        if (raw.size() - p < 4) { err = TR("the installer's header is damaged"); return false; }
         uint32_t c = U32(&raw[p]);
         size_t len = std::min<size_t>(4096, raw.size() - p - 4);
-        if (tinf_crc32(&raw[p + 4], (unsigned)len) != c) { err = "the installer's header is damaged (checksum)"; return false; }
+        if (tinf_crc32(&raw[p + 4], (unsigned)len) != c) { err = TR("the installer's header is damaged (checksum)"); return false; }
         data.insert(data.end(), raw.begin() + p + 4, raw.begin() + p + 4 + len);
         p += 4 + len;
     }
     next = off + 9 + stored;
     if (!compressed) { out.swap(data); return true; }
-    if (!Lzma1(data.data(), data.size(), out)) { err = "the installer's header could not be unpacked"; return false; }
+    if (!Lzma1(data.data(), data.size(), out)) { err = TR("the installer's header could not be unpacked"); return false; }
     return true;
 }
 
@@ -233,23 +234,23 @@ struct DataEntry { uint32_t chunkOff; uint64_t fileOff, fileSize, chunkSize; uin
 bool DataBytes(Reader& r, uint64_t dataBase, const DataEntry& d, std::vector<uint8_t>& out, std::string& err) {
     static uint32_t cachedOff = 0xffffffffu; static std::vector<uint8_t> cached;
     std::vector<uint8_t> m;
-    if (!r.Read(dataBase + d.chunkOff, 4, m) || memcmp(m.data(), "zlb\x1a", 4) != 0) { err = "a file in the installer is not where it should be"; return false; }
-    if (d.flags & 0x40) { err = "the installer is encrypted"; return false; }
+    if (!r.Read(dataBase + d.chunkOff, 4, m) || memcmp(m.data(), "zlb\x1a", 4) != 0) { err = TR("a file in the installer is not where it should be"); return false; }
+    if (d.flags & 0x40) { err = TR("the installer is encrypted"); return false; }
     if (d.fileSize == 0) { out.clear(); return true; }
     if (d.flags & 0x80) {                              // ChunkCompressed: LZMA2 (GOG's) or LZMA1
         if (cachedOff != d.chunkOff) {
             std::vector<uint8_t> raw;
-            if (!r.Read(dataBase + d.chunkOff + 4, (size_t)d.chunkSize, raw)) { err = "the installer is cut short"; return false; }
+            if (!r.Read(dataBase + d.chunkOff + 4, (size_t)d.chunkSize, raw)) { err = TR("the installer is cut short"); return false; }
             cachedOff = 0xffffffffu;
             size_t want = (size_t)(d.fileOff + d.fileSize);
             // (the first byte: LZMA2's dictionary size is at most 40; LZMA1's properties byte is larger in practice)
             bool lz2 = !raw.empty() && raw[0] <= 40;
-            if (!(lz2 ? Lzma2(raw.data(), raw.size(), cached, want) : Lzma1(raw.data(), raw.size(), cached, want))) { err = "a file in the installer could not be unpacked"; return false; }
+            if (!(lz2 ? Lzma2(raw.data(), raw.size(), cached, want) : Lzma1(raw.data(), raw.size(), cached, want))) { err = TR("a file in the installer could not be unpacked"); return false; }
             cachedOff = d.chunkOff;
         }
-        if (d.fileOff + d.fileSize > cached.size()) { err = "a file in the installer could not be unpacked"; return false; }
+        if (d.fileOff + d.fileSize > cached.size()) { err = TR("a file in the installer could not be unpacked"); return false; }
         out.assign(cached.begin() + d.fileOff, cached.begin() + d.fileOff + d.fileSize);
-    } else if (!r.Read(dataBase + d.chunkOff + 4 + d.fileOff, (size_t)d.fileSize, out)) { err = "the installer is cut short"; return false; }
+    } else if (!r.Read(dataBase + d.chunkOff + 4 + d.fileOff, (size_t)d.fileSize, out)) { err = TR("the installer is cut short"); return false; }
     if (d.flags & 0x10) {                              // CallInstructionOptimized (Inno 5.3.9+ x86 call filter)
         size_t n = out.size(), i = 0;
         uint8_t* b = out.data();
@@ -300,18 +301,18 @@ bool GogIsInstaller(const std::string& path) {
 bool GogExtract(const std::string& installer, const std::string& outDir,
                 const std::function<void(int, int)>& progress, std::string& err) {
     Reader r;
-    if (!r.Open(installer)) { err = "could not open " + installer; return false; }
+    if (!r.Open(installer)) { err = TRF("could not open %s", installer.c_str()); return false; }
     uint64_t hdrOff, dataBase;
-    if (!FindLoader(r, hdrOff, dataBase)) { err = "it is not an Inno Setup installer"; return false; }
+    if (!FindLoader(r, hdrOff, dataBase)) { err = TR("it is not an Inno Setup installer"); return false; }
     std::vector<uint8_t> id;
-    if (!r.Read(hdrOff, 64, id)) { err = "the installer is cut short"; return false; }
+    if (!r.Read(hdrOff, 64, id)) { err = TR("the installer is cut short"); return false; }
     std::string ver((const char*)id.data(), strnlen((const char*)id.data(), 64));
     // the versions with this layout (the header's strings and the entries read below)
     int a = 0, b = 0, c = 0;
     char u[8] = {};
     if (sscanf(ver.c_str(), "Inno Setup Setup Data (%d.%d.%d) %7s", &a, &b, &c, u) != 4 || strcmp(u, "(u)") != 0 ||
         !((a == 5 && b == 5 && c >= 7) || (a == 5 && b == 6 && c == 0))) {
-        err = "this installer is a version Sherman cannot read (" + ver + ")"; return false;
+        err = TRF("this installer is a version Sherman cannot read (%s)", ver.c_str()); return false;
     }
     std::vector<uint8_t> b1, b2;
     uint64_t next, next2;
@@ -319,12 +320,12 @@ bool GogExtract(const std::string& installer, const std::string& outDir,
     // the header: 28 strings, the licence and information texts and the compiled script, then the entry counts
     Strm s{ b1, 0 };
     std::string appName;
-    for (int i = 0; i < 32; i++) if (!(i < 28 ? s.Str(i == 0 ? &appName : nullptr) : s.Bytes())) { err = "the installer's header could not be read"; return false; }
-    if (s.p + 64 > b1.size()) { err = "the installer's header could not be read"; return false; }
+    for (int i = 0; i < 32; i++) if (!(i < 28 ? s.Str(i == 0 ? &appName : nullptr) : s.Bytes())) { err = TR("the installer's header could not be read"); return false; }
+    if (s.p + 64 > b1.size()) { err = TR("the installer's header could not be read"); return false; }
     uint32_t cnt[16];
     for (int i = 0; i < 16; i++) cnt[i] = U32(&b1[s.p + 4 * i]);
     uint32_t fileCount = cnt[7], dataCount = cnt[8];
-    if (b2.size() != (size_t)dataCount * 74 || fileCount == 0 || fileCount > 1000000) { err = "the installer's header could not be read (entries)"; return false; }
+    if (b2.size() != (size_t)dataCount * 74 || fileCount == 0 || fileCount > 1000000) { err = TR("the installer's header could not be read (entries)"); return false; }
     // the file entries
     std::vector<FileEntry> files;
     size_t start = 0; int starts = 0;
@@ -333,7 +334,7 @@ bool GogExtract(const std::string& installer, const std::string& outDir,
         for (; k < fileCount; k++) if (!ParseFile(b1, q, dataCount, e)) break;
         if (k == fileCount) { if (!starts++) start = p; p = q - 1; }   // (on past them: none may start inside)
     }
-    if (starts != 1) { err = "the installer's list of files could not be found"; return false; }
+    if (starts != 1) { err = TR("the installer's list of files could not be found"); return false; }
     files.resize(fileCount);
     for (size_t q = start, k = 0; k < fileCount; k++) ParseFile(b1, q, dataCount, files[k]);
     std::vector<DataEntry> data(dataCount);
@@ -359,16 +360,16 @@ bool GogExtract(const std::string& installer, const std::string& outDir,
         const FileEntry& e = files[k];
         std::vector<std::string> st = Call(e.before, "before_install");
         if (!st.empty()) {
-            if (st.size() < 3) { err = "the installer's list of files could not be read (" + e.before + ")"; return false; }
+            if (st.size() < 3) { err = TRF("the installer's list of files could not be read (%s)", e.before.c_str()); return false; }
             int parts = atoi(st[2].c_str()); if (parts < 1) parts = 1;
             Out o; o.name = wanted(st[1]);
             for (int i = 0; i < parts; i++) {
-                if (k + i >= files.size()) { err = "the installer's list of files is incomplete"; return false; }
+                if (k + i >= files.size()) { err = TR("the installer's list of files is incomplete"); return false; }
                 const FileEntry& pe = files[k + i];
                 std::vector<std::string> pi = Call(pe.after, "after_install");
-                if (pi.size() < 3 || pe.location >= dataCount) { err = "the installer's list of files could not be read (" + pe.after + ")"; return false; }
+                if (pi.size() < 3 || pe.location >= dataCount) { err = TRF("the installer's list of files could not be read (%s)", pe.after.c_str()); return false; }
                 uint64_t csz = strtoull(pi[1].c_str(), nullptr, 10), usz = strtoull(pi[2].c_str(), nullptr, 10);
-                if (data[pe.location].fileSize != csz) { err = "the installer's list of files does not match its contents"; return false; }
+                if (data[pe.location].fileSize != csz) { err = TR("the installer's list of files does not match its contents"); return false; }
                 o.parts.push_back({ pe.location, true, usz }); o.size += usz;
             }
             if (!o.name.empty()) outs.push_back(o);
@@ -386,7 +387,7 @@ bool GogExtract(const std::string& installer, const std::string& outDir,
     }
     bool haveExe = false;
     for (auto& o : outs) if (Lower(o.name) == "rainbowsix.exe") haveExe = true;
-    if (!haveExe) { err = "there is no RainbowSix.exe in this installer: is it the Rainbow Six installer?"; return false; }
+    if (!haveExe) { err = TR("there is no RainbowSix.exe in this installer: is it the Rainbow Six installer?"); return false; }
     // write them
     std::string root = outDir;
     if (!root.empty() && root.back() != kSep) root += kSep;
@@ -405,16 +406,16 @@ bool GogExtract(const std::string& installer, const std::string& outDir,
                 unsigned len = (unsigned)part.size;
                 if (raw.empty() && part.size == 0) continue;
                 if (tinf_zlib_uncompress(all.data() + at, &len, raw.data(), (unsigned)raw.size()) != TINF_OK || len != part.size) {
-                    err = "could not unpack " + o.name + " from the installer"; return false;
+                    err = TRF("could not unpack %s from the installer", o.name.c_str()); return false;
                 }
             } else all.insert(all.end(), raw.begin(), raw.end());
         }
-        if (all.size() != o.size) { err = "could not unpack " + o.name + " from the installer (size)"; return false; }
+        if (all.size() != o.size) { err = TRF("could not unpack %s from the installer (size)", o.name.c_str()); return false; }
         FILE* f = fopen((root + rel).c_str(), "wb");
-        if (!f) { err = "could not write " + root + rel; return false; }
+        if (!f) { err = TRF("could not write %s", (root + rel).c_str()); return false; }
         bool ok = all.empty() || fwrite(all.data(), 1, all.size(), f) == all.size();
         if (fclose(f) != 0) ok = false;
-        if (!ok) { err = "could not write " + root + rel + " (is the disk full?)"; return false; }
+        if (!ok) { err = TRF("could not write %s (is the disk full?)", (root + rel).c_str()); return false; }
         if (progress) progress(++done, (int)outs.size());
     }
     return true;

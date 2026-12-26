@@ -9,6 +9,7 @@
 //   Sherman-vX.XX-Linux-x86.AppImage --source <folder> --dest <folder> [--migrate] [--plans]
 //   [--eaglewatch [<Eagle Watch CD folder, or its disc image>]] [--ewmigrate] [--ewplans] [--language english|french|german]
 #include "setup_core.h"
+#include "lang.h"
 #include <SDL3/SDL.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -55,21 +56,21 @@ static void FindRuntime() {
 }
 static bool WriteProgram(const std::string& dst, const std::vector<uint8_t>& tail) {
     std::vector<uint8_t> out;
-    if (s_runtime.empty() || !sfs::ReadAll(s_runtime + "Sherman", out)) { HostStatus("This setup program is damaged (Sherman is missing from it).", true); return false; }
+    if (s_runtime.empty() || !sfs::ReadAll(s_runtime + "Sherman", out)) { HostStatus(TR("This setup program is damaged (Sherman is missing from it)."), true); return false; }
     out.insert(out.end(), tail.begin(), tail.end());                // the game, after Sherman's own program
     std::string p = dst + "Sherman";
-    if (!sfs::WriteAll(p, out.data(), out.size())) { HostStatus("Could not write " + p + " (is Sherman running?)", true); return false; }
+    if (!sfs::WriteAll(p, out.data(), out.size())) { HostStatus(TRF("Could not write %s (is Sherman running?)", p.c_str()), true); return false; }
     chmod(sfs::Native(p).c_str(), 0755);
     return true;
 }
 static bool WriteLibraries(const std::string& dst) {
     // FFmpeg (LGPL 2.1): the film decoder for replacement films and Eagle Watch's films
     for (const char* l : { "libavutil.so.59", "libswresample.so.5", "libswscale.so.8", "libavcodec.so.61", "libavformat.so.61" }) {
-        if (!sfs::IsFile(s_runtime + l)) { HostStatus("This setup program is damaged (FFmpeg is missing from it).", true); return false; }
-        if (!sfs::Copy(s_runtime + l, dst + l)) { HostStatus("Could not write " + dst + l, true); return false; }
+        if (!sfs::IsFile(s_runtime + l)) { HostStatus(TR("This setup program is damaged (FFmpeg is missing from it)."), true); return false; }
+        if (!sfs::Copy(s_runtime + l, dst + l)) { HostStatus(TRF("Could not write %s", (dst + l).c_str()), true); return false; }
         chmod(sfs::Native(dst + l).c_str(), 0755);
     }
-    HostStatus("  FFmpeg film decoder written (avcodec, avformat, avutil, swscale, swresample).", false);
+    HostStatus(TR("  FFmpeg film decoder written (avcodec, avformat, avutil, swscale, swresample)."), false);
     return true;
 }
 // launchers in the folder itself (nothing is put anywhere else). Steam, adding one as a game,
@@ -96,8 +97,8 @@ static std::string MakeLaunchers(const std::string& dst, bool ew) {
     };
     bool r6 = desktop("Rainbow Six.desktop", "Tom Clancy's Rainbow Six", "");
     bool mp = ew && desktop("Eagle Watch.desktop", "Tom Clancy's Rainbow Six: Eagle Watch", " -missionpack");
-    if (r6 && mp) return "  Made the launchers \"Rainbow Six.desktop\" and \"Eagle Watch.desktop\" (Sherman -missionpack).";
-    if (r6) return "  Made the launcher \"Rainbow Six.desktop\".";
+    if (r6 && mp) return TR("  Made the launchers \"Rainbow Six.desktop\" and \"Eagle Watch.desktop\" (Sherman -missionpack).");
+    if (r6) return TR("  Made the launcher \"Rainbow Six.desktop\".");
     return "";
 }
 // TinyCC (LGPL 2.1, a program of its own: run, not linked in), in the setup's tcc folder
@@ -112,7 +113,7 @@ static bool RunCompiler(const std::string& work, const std::vector<std::string>&
     int fd[2];
     if (pipe(fd) != 0) { output = "no pipe"; return false; }
     pid_t pid = fork();
-    if (pid < 0) { close(fd[0]); close(fd[1]); output = "it could not be started"; return false; }
+    if (pid < 0) { close(fd[0]); close(fd[1]); output = TR("it could not be started"); return false; }
     if (pid == 0) {
         dup2(fd[1], 1); dup2(fd[1], 2); close(fd[0]); close(fd[1]);
         if (chdir(dir.c_str()) != 0) _exit(126);
@@ -126,7 +127,7 @@ static bool RunCompiler(const std::string& work, const std::vector<std::string>&
     close(fd[0]);
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
-    if (WIFEXITED(st) && WEXITSTATUS(st) == 127 && output.empty()) output = "it could not be started";
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 127 && output.empty()) output = TR("it could not be started");
     return WIFEXITED(st) && WEXITSTATUS(st) == 0;
 }
 static const SetupHost kHost = { HostStatus, HostProgress, "Sherman", WriteProgram, WriteLibraries, MakeLaunchers,
@@ -233,7 +234,7 @@ static std::vector<std::string> Wrap(const Font& f, const std::string& s, float 
 }
 
 // ------------------------------------------------------------------ drawing: the controls
-static const SDL_Color kText = { 240, 240, 240, 255 }, kGrey = { 130, 130, 135, 255 }, kRed = { 255, 110, 110, 255 }, kGreen = { 110, 210, 110, 255 };
+static const SDL_Color kText = { 240, 240, 240, 255 }, kGrey = { 130, 130, 135, 255 }, kRed = { 255, 110, 110, 255 }, kGreen = { 100, 145, 60, 255 };   // (kGreen: a military green)
 static void Fill(float x, float y, float w, float h, SDL_Color c) { SDL_SetRenderDrawColor(s_ren, c.r, c.g, c.b, c.a); SDL_FRect r = { x * K, y * K, w * K, h * K }; SDL_RenderFillRect(s_ren, &r); }
 static void Frame(float x, float y, float w, float h, SDL_Color c) { SDL_SetRenderDrawColor(s_ren, c.r, c.g, c.b, c.a); SDL_FRect r = { x * K, y * K, w * K, h * K }; SDL_RenderRect(s_ren, &r); }
 static void Label(const Font& f, const std::string& s, float x, float y, SDL_Color c = kText) { DrawText(f, s, x * K, y * K, c); }
@@ -317,7 +318,7 @@ static bool s_migrate = false, s_plans = false, s_ew = false, s_ewSaves = false,
 // the language (see setup.cpp): its own box under Eagle Watch's, listing the languages there are
 static int s_lang = 0; static bool s_langOpen = false;           // (s_lang: kSetupLanguages' index)
 static std::vector<int> s_langList;                              // the list's entries (kSetupLanguages' indexes)
-static const int kR6Y = 122, kEwY = 260, kLangY = 398;           // the tops of the Rainbow Six, Eagle Watch and language boxes
+static const int kR6Y = 82, kEwY = 220, kLangY = 358;           // the tops of the Rainbow Six, Eagle Watch and language boxes
 static std::string s_r6Note = "Rainbow Six folder (with RainbowSix.exe), or the GOG installer of Rainbow Six:";
 static bool s_ewFolder = false;                  // (the Eagle Watch field: a CD folder, not a disc image)
 static bool s_ewFound = false, s_ewMedia = false, s_ewWasFound = false, s_ewWasMedia = false, s_langEnabled = true;
@@ -379,7 +380,7 @@ static void ChooseFolder(int field, const std::string& start) {
     SDL_ShowOpenFolderDialog(OnChosen, (void*)(intptr_t)field, s_win, start.empty() ? nullptr : start.c_str(), false);
 }
 static void ChooseInstaller() {
-    static const SDL_DialogFileFilter filters[] = { { "GOG installer (setup_*.exe)", "exe" }, { "All files", "*" } };
+    const SDL_DialogFileFilter filters[] = { { TR("GOG installer (setup_*.exe)"), "exe" }, { TR("All files"), "*" } };
     SDL_ShowOpenFileDialog(OnChosen, (void*)(intptr_t)ID_SRC, s_win, filters, 2, nullptr, false);
 }
 
@@ -427,7 +428,7 @@ static void StatusBox(Rect r) {
     std::vector<std::pair<std::string, int>> rows;   // (kind 0 text, 1 error, 2 done)
     float w = (r.w - 24) * K;
     for (auto& l : s_lines) for (auto& p : Wrap(s_font, l.first, w)) rows.push_back({ p, l.second ? 1 : 0 });
-    if (s_doneLine) { rows.push_back({ "", 0 }); rows.push_back({ "Installation complete!", 2 }); }
+    if (s_doneLine) { rows.push_back({ "", 0 }); rows.push_back({ TR("Installation complete!"), 2 }); }
     float lh = s_font.LineH(), total = 0;
     for (auto& row : rows) total += row.second == 2 ? s_big.LineH() : lh;
     float view = (r.h - 8) * K, maxScroll = total > view ? total - view : 0;
@@ -455,12 +456,12 @@ static void StatusBox(Rect r) {
 
 // ------------------------------------------------------------------ the window
 static void ChooseDiscImage() {
-    static const SDL_DialogFileFilter filters[] = { { "Disc images (.cue, .bin, .iso)", "cue;bin;img;iso" }, { "All files", "*" } };
+    const SDL_DialogFileFilter filters[] = { { TR("Disc images (.cue, .bin, .iso)"), "cue;bin;img;iso" }, { TR("All files"), "*" } };
     SDL_ShowOpenFileDialog(OnChosen, (void*)(intptr_t)ID_EWSRC, s_win, filters, 2, nullptr, false);
 }
 
 static SDL_Texture* s_artTex = nullptr; static int s_artW = 0, s_artH = 0;
-static const int kArtBottom = 438, kArtLeft = 16;   // (the picture ends where the Eagle Watch section does)
+static const int kArtBottom = 398, kArtLeft = 16;   // (the picture ends where the language box does; its top level with the first box's)
 
 static void StartInstall() {
     s_opt.src = s_fields[1].text; s_opt.dst = s_fields[0].text; s_opt.defaultDst = s_defaultDst;
@@ -483,58 +484,54 @@ static void DrawWindow() {
     SDL_SetRenderDrawColor(s_ren, 45, 45, 48, 255);
     SDL_RenderClear(s_ren);
     if (s_artTex) { SDL_FRect d = { (float)kArtLeft * K, (float)(kArtBottom - s_artH) * K, s_artW * K, s_artH * K }; SDL_RenderTexture(s_ren, s_artTex, nullptr, &d); }
-    {
-        auto lines = Wrap(s_font, "Builds Sherman from your own copy of Tom Clancy's Rainbow Six (v1.04), and if you have it, its mission pack Eagle Watch. Your game folders are not changed.", (R - L) * K);
-        float y = 10; for (auto& l : lines) { Label(s_font, l, L, y); y += s_font.LineH() / K; }
-    }
     // where to install
-    int y = 50;
+    int y = 10;
     Group(L, y, R - L, 64);
-    Label(s_font, "Install Sherman in:", IL, y + 12);
+    Label(s_font, TR("Install Sherman in:"), IL, y + 12);
     TextField(ID_DST, { (float)IL, y + 32.f, (float)(IR - 100 - IL), 24 }, idle);
-    if (Button(ID_DSTB, "Browse...", { IR - 90.f, y + 31.f, 90, 26 }, idle)) ChooseFolder(0, s_fields[0].text);
+    if (Button(ID_DSTB, TR("Browse..."), { IR - 90.f, y + 31.f, 90, 26 }, idle)) ChooseFolder(0, s_fields[0].text);
     // Rainbow Six
     // (laid out as the Eagle Watch section: what was found, the folder or the installer, the
     // migrate boxes)
-    static const char* langs[3] = { "English", "French", "German" };
+    const char* langs[3] = { TR("English"), TR("French"), TR("German") };
     bool langOn = idle && s_langEnabled;
     y = kR6Y;
     Group(L, y, R - L, 130);
-    LabelCentred(s_title, "Tom Clancy's Rainbow Six v1.04", IL, y + 10, IR - IL);
-    Label(s_font, s_r6Note, IL, y + 45, idle ? kText : kGrey);
+    LabelCentred(s_title, TR("Tom Clancy's Rainbow Six v1.04"), IL, y + 10, IR - IL);
+    Label(s_font, TR(s_r6Note.c_str()), IL, y + 45, idle ? kText : kGrey);
     TextField(ID_SRC, { (float)IL, y + 68.f, (float)(IR - 200 - IL), 24 }, idle);
-    if (Button(ID_SRCB, "Browse...", { IR - 190.f, y + 67.f, 90, 26 }, idle)) ChooseFolder(1, s_fields[1].text);
-    if (Button(ID_SRCI, "Installer...", { IR - 90.f, y + 67.f, 90, 26 }, idle)) ChooseInstaller();
+    if (Button(ID_SRCB, TR("Browse..."), { IR - 190.f, y + 67.f, 90, 26 }, idle)) ChooseFolder(1, s_fields[1].text);
+    if (Button(ID_SRCI, TR("Installer..."), { IR - 90.f, y + 67.f, 90, 26 }, idle)) ChooseInstaller();
     if (!s_canMigrate) s_migrate = false;
     if (!s_canPlans) s_plans = false;
     if (!s_canEwSaves) s_ewSaves = false;
     if (!s_canEwPlans) s_ewPlans = false;
-    Check(ID_MIGRATE, "Migrate saved campaigns", { (float)IL, y + 98.f, (IR - IL) / 2.f - 8, 22 }, s_migrate, idle && s_canMigrate);
-    Check(ID_PLANS, "Migrate custom plans", { IL + (IR - IL) / 2.f, y + 98.f, (IR - IL) / 2.f, 22 }, s_plans, idle && s_canPlans);
+    Check(ID_MIGRATE, TR("Migrate saved campaigns"), { (float)IL, y + 98.f, (IR - IL) / 2.f - 8, 22 }, s_migrate, idle && s_canMigrate);
+    Check(ID_PLANS, TR("Migrate custom plans"), { IL + (IR - IL) / 2.f, y + 98.f, (IR - IL) / 2.f, 22 }, s_plans, idle && s_canPlans);
     // Eagle Watch
     y = kEwY;
     Group(L, y, R - L, 130);
-    LabelCentred(s_title, "Mission Pack: Eagle Watch (Optional)", IL, y + 10, IR - IL);
+    LabelCentred(s_title, TR("Mission Pack: Eagle Watch (Optional)"), IL, y + 10, IR - IL);
     {   // (cut short where the tick box begins, as Windows' own label is)
         SDL_Rect clip = { (int)(IL * K), (int)((y + 40) * K), (int)((IR - 180 - IL) * K), (int)(30 * K) };
         SDL_SetRenderClipRect(s_ren, &clip);
-        Label(s_font, s_ewNote, IL, y + 45, idle ? kText : kGrey);
+        Label(s_font, TR(s_ewNote.c_str()), IL, y + 45, idle ? kText : kGrey);
         SDL_SetRenderClipRect(s_ren, nullptr);
     }
     bool ewEnabled = idle && (s_ewFound || s_ewMedia);
-    if (Check(ID_EW, "Install Eagle Watch", { IR - 170.f, y + 42.f, 170, 22 }, s_ew, ewEnabled, true)) UpdateEagleWatch(false);
+    if (Check(ID_EW, TR("Install Eagle Watch"), { IR - 170.f, y + 42.f, 170, 22 }, s_ew, ewEnabled, true)) UpdateEagleWatch(false);
     // (the folder, or a disc image: as the Rainbow Six row's folder and installer)
     TextField(ID_EWSRC, { (float)IL, y + 68.f, (float)(IR - 200 - IL), 24 }, idle && !s_ewFound);
-    if (Button(ID_EWB, "Browse...", { IR - 190.f, y + 67.f, 90, 26 }, idle && !s_ewFound)) ChooseFolder(2, s_fields[2].text);
-    if (Button(ID_EWI, "Disc Image...", { IR - 90.f, y + 67.f, 90, 26 }, idle && !s_ewFound)) ChooseDiscImage();
-    Check(ID_EWSAVES, "Migrate saved campaigns", { (float)IL, y + 98.f, (IR - IL) / 2.f - 8, 22 }, s_ewSaves, idle && s_canEwSaves);
-    Check(ID_EWPLANS, "Migrate custom plans", { IL + (IR - IL) / 2.f, y + 98.f, (IR - IL) / 2.f, 22 }, s_ewPlans, idle && s_canEwPlans);
+    if (Button(ID_EWB, TR("Browse..."), { IR - 190.f, y + 67.f, 90, 26 }, idle && !s_ewFound)) ChooseFolder(2, s_fields[2].text);
+    if (Button(ID_EWI, TR("Disc Image..."), { IR - 90.f, y + 67.f, 90, 26 }, idle && !s_ewFound)) ChooseDiscImage();
+    Check(ID_EWSAVES, TR("Migrate saved campaigns"), { (float)IL, y + 98.f, (IR - IL) / 2.f - 8, 22 }, s_ewSaves, idle && s_canEwSaves);
+    Check(ID_EWPLANS, TR("Migrate custom plans"), { IL + (IR - IL) / 2.f, y + 98.f, (IR - IL) / 2.f, 22 }, s_ewPlans, idle && s_canEwPlans);
     // the language, for both games: its own thin box (down to where the picture ends)
     y = kLangY;
     Group(L, y, R - L, kStatusTop - 8 - y);
     {
         Rect lr = { IR - 120.f, y + 8.f, 120, 24 };
-        const char* t = "Available Languages:";
+        const char* t = TR("Available Languages:");
         Label(s_font, t, lr.x - 8 - TextW(s_font, t) / K, lr.y + (lr.h - s_font.LineH() / K) / 2, langOn ? kText : kGrey);
         if (Button(ID_EWLANG, langs[s_lang], lr, langOn)) s_langOpen = !s_langOpen;
         float ax = lr.x + lr.w - 14, ay = lr.y + lr.h / 2 - 2;      // (the list's arrow)
@@ -552,8 +549,8 @@ static void DrawWindow() {
         if (frac > 1) frac = 1;
         if (frac > 0) Fill(pr.x + 1, pr.y + 1, (pr.w - 2) * frac, pr.h - 2, s_failed ? SDL_Color{ 204, 0, 0, 255 } : SDL_Color{ 0, 120, 215, 255 });
     }
-    if (Button(ID_BUILD, "Build", { R - 190.f, (float)kButtonsTop, 90, 28 }, idle, true)) StartInstall();
-    if (Button(ID_CANCEL, s_installed ? "Close" : "Cancel", { R - 90.f, (float)kButtonsTop, 90, 28 }, !s_busy, s_installed)) {
+    if (Button(ID_BUILD, TR("Build"), { R - 190.f, (float)kButtonsTop, 90, 28 }, idle, true)) StartInstall();
+    if (Button(ID_CANCEL, s_installed ? TR("Close") : TR("Cancel"), { R - 90.f, (float)kButtonsTop, 90, 28 }, !s_busy, s_installed)) {
         SDL_Event q = {}; q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q);
     }
     // the language list, over everything (the languages there are)
@@ -620,6 +617,7 @@ int main(int argc, char** argv) {
     FindRuntime();
     auto args = Args(argc, argv);
     SetupOptions o;
+    std::string uiLanguage = lang::SystemLanguage();     // (the setup's own text: the computer's language)
     for (size_t i = 0; i < args.size(); i++) {
         if (args[i] == "--source" && i + 1 < args.size()) o.src = args[++i];
         else if (args[i] == "--dest" && i + 1 < args.size()) o.dst = args[++i];
@@ -629,7 +627,9 @@ int main(int argc, char** argv) {
         else if (args[i] == "--ewplans") o.ewPlans = true;
         else if (args[i] == "--eaglewatch") { o.ew = true; if (i + 1 < args.size() && args[i + 1].compare(0, 2, "--") != 0) o.ewDir = args[++i]; }
         else if (args[i] == "--language" && i + 1 < args.size()) o.language = sfs::Lower(args[++i]);
+        else if (args[i] == "--ui-language" && i + 1 < args.size()) uiLanguage = args[++i];
     }
+    lang::Set(uiLanguage);
     if (!o.src.empty() && !o.dst.empty()) {             // no window
         s_quiet = true; o.quiet = true;
         return SetupInstall(o, kHost) ? 0 : 1;
@@ -643,7 +643,7 @@ int main(int argc, char** argv) {
         s_artW = (int)w; s_artH = (int)h;
     }
     const int W = 16 + s_artW + 16 + 498 + 16, H = kArtBottom + 8 + 156 + 14 + 28 + 14;
-    std::string title = std::string("Sherman Setup ") + SHERMAN_VERSION;
+    std::string title = std::string(TR("Sherman Setup")) + " " + SHERMAN_VERSION;
     s_win = SDL_CreateWindow(title.c_str(), (int)(W * K), (int)(H * K), 0);
     if (!s_win) { fprintf(stderr, "Sherman Setup: %s\n", SDL_GetError()); return 1; }
     s_ren = SDL_CreateRenderer(s_win, nullptr);
@@ -675,16 +675,18 @@ int main(int argc, char** argv) {
     if (!o.dst.empty()) s_fields[0].text = o.dst;
     if (!o.ewDir.empty()) s_fields[2].text = o.ewDir;
     s_migrate = o.migrate; s_plans = o.plans; s_ewSaves = o.ewSaves; s_ewPlans = o.ewPlans;
-    s_lines = { { "Sherman needs an unprotected v1.04 RainbowSix.exe, such as the one in the GOG version of the game. "
-                  "It can also install straight from the GOG installer (setup_tom_clancys_rainbow_six_....exe): choose it with Installer....", false },
+    s_lines = { { TR("Builds Sherman from your own copy of Tom Clancy's Rainbow Six (v1.04), and if you have it, its mission pack Eagle Watch. Your game folders are not changed."), false },
                 { "", false },
-                { "It will not work with the SafeDisc-protected RainbowSix.exe installed by the official v1.04 patch, "
-                  "or with the v1.00 RainbowSix.exe from the retail CD.", false },
+                { TR("Sherman needs an unprotected v1.04 RainbowSix.exe, such as the one in the GOG version of the game. "
+                     "It can also install straight from the GOG installer (setup_tom_clancys_rainbow_six_....exe): choose it with Installer...."), false },
                 { "", false },
-                { "Choose your Rainbow Six folder (or the GOG installer) and where to install Sherman, then click Build.", false } };
+                { TR("It will not work with the SafeDisc-protected RainbowSix.exe installed by the official v1.04 patch, "
+                     "or with the v1.00 RainbowSix.exe from the retail CD."), false },
+                { "", false },
+                { TR("Choose your Rainbow Six folder (or the GOG installer) and where to install Sherman, then click Build."), false } };
     s_follow = false;
     UpdateEagleWatch(true);
-    if (s_runtime.empty()) s_lines.push_back({ "This setup program is damaged (Sherman is missing from it).", true });
+    if (s_runtime.empty()) s_lines.push_back({ TR("This setup program is damaged (Sherman is missing from it)."), true });
     int typing = -1;
     for (bool run = true; run;) {
         if ((FieldOf(s_focus) != nullptr) != (typing == 1)) {     // (typing only into a field: no on-screen keyboard otherwise)

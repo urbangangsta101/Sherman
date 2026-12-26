@@ -17,7 +17,7 @@
     X(void, TexCopy, (Tex* dst, int dx, int dy, Tex* src, int sx, int sy, int w, int h), (dst, dx, dy, src, sx, sy, w, h)) \
     X(void, TexCopyAll, (Tex* dst, Tex* src), (dst, src)) \
     X(Tex*, TexMipmapped, (Tex* src, Tex* mips), (src, mips)) \
-    X(Depth*, DepthCreate, (int w, int h, int samples), (w, h, samples)) \
+    X(Depth*, DepthCreate, (int w, int h, int samples, bool readable), (w, h, samples, readable)) \
     X(void, DepthDestroy, (Depth* d), (d)) \
     X(void, SetTarget, (Tex* rt, Depth* ds), (rt, ds)) \
     X(void, ClearColor, (Tex* rt, const float rgba[4]), (rt, rgba)) \

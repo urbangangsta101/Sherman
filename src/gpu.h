@@ -29,8 +29,9 @@ enum class Cmp { Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual,
 enum class Cull { None, Front, Back };          // which side is removed (front = clockwise)
 enum class Address { Wrap, Mirror, Clamp, Border };
 // the shader programs: the game's drawing (smooth or flat shading), and the 2D ones (a quad
-// over a rectangle: a picture, a colour, the dim-screen stipple)
-enum class Program { MainSmooth, MainFlat, Blit, Fill, Dim };
+// over a rectangle: a picture, a colour, the dim-screen stipple; the depth-of-field blur of the
+// 3D view, from its picture and its depth buffer)
+enum class Program { MainSmooth, MainFlat, Blit, Fill, Dim, Dof };
 
 struct Blend {
     // Replace: no blending. Game: the colour blended by the game's factors (or replaced when
@@ -51,6 +52,7 @@ struct DrawCall {
     Program prog = Program::Blit;
     const void* consts = nullptr; uint32_t constSize = 0;   // the program's constants (renderer.cpp's CBDraw / CBQuad)
     Tex* tex = nullptr;                         // (none: plain white)
+    Depth* depthTex = nullptr;                  // (Dof) the depth buffer read, made readable (DepthCreate)
     Sampler sampler;
     Blend blend; DepthTest depth; Raster raster;
     Viewport vp = {}; Rect scissor = {};
@@ -69,14 +71,14 @@ bool TexRead(Tex* t, int x, int y, int w, int h, std::vector<uint32_t>& rgba);  
 void TexCopy(Tex* dst, int dx, int dy, Tex* src, int sx, int sy, int w, int h);
 void TexCopyAll(Tex* dst, Tex* src);            // the same size
 Tex* TexMipmapped(Tex* src, Tex* mips);         // src's mipmapped copy (made if mips is null, refreshed): null if not possible
-Depth* DepthCreate(int w, int h, int samples);  // cleared to 1
+Depth* DepthCreate(int w, int h, int samples, bool readable = false);  // cleared to 1; readable: by Dof
 void DepthDestroy(Depth* d);
 void SetTarget(Tex* rt, Depth* ds);             // rt null: the screen; ds only if its size is the target's
 void ClearColor(Tex* rt, const float rgba[4]);  // rt null: the screen
 void ClearDepth(Depth* d, float z);
 void Draw(const DrawCall& s, Topology topo, const Vertex* v, uint32_t nv, const uint16_t* idx, uint32_t ni);
 void DrawQuad(const DrawCall& s);              // the 2D programs: one quad, from the constants
-bool HasProgram(Program p);                     // (the dim-screen stipple is optional)
+bool HasProgram(Program p);                     // (the dim-screen stipple and the depth of field are optional)
 void ScreenSize(int& w, int& h);
 bool ScreenResize(int w, int h);
 int  Present(bool vsync, bool mayDrop);         // 0 shown, 1 dropped (the last frame still queued), -1 failed

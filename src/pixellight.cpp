@@ -1,4 +1,4 @@
-// Sherman - PIXEL LIGHTING ([Display] PixelLighting; the ADVANCED page, the F9 graphics menu):
+// Sherman - PIXEL LIGHTING ([Display] PixelLighting; the ADVANCED page, the in-game advanced menu (F9)):
 //   1 LIGHT SOURCES: the light of the maps' lamps and windows worked out for every pixel of the
 //     building; 2 ALL LIGHTS: also the lights the maps put in rooms for ambience; 0 off
 //

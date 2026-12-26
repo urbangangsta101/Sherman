@@ -1,0 +1,503 @@
+SHERMAN - Version 1.2
+Rainbow Six (1998) v1.04 für heutiges Windows und SteamOS
+=====================================================
+
+Sherman enthält keine Dateien des Spiels. Es führt Ihre eigene Kopie von Rainbow Six v1.04 aus.
+
+Offen gesagt: Sherman wurde fast vollständig mit KI erstellt, und das ist kein Geheimnis. Der
+Code, der Recompiler, die Dokumentation und die HD-Pakete wurden mit KI-Werkzeugen erstellt,
+unter meiner Leitung und mit meinen Tests. Wenn Ihnen die Vorstellung eines mit KI
+geschriebenen Programms nicht gefällt, ist Sherman vielleicht nichts für Sie.
+
+(Diese Datei ist die deutsche Übersetzung von README.txt; im Zweifel gilt README.txt.)
+
+
+INSTALLATION
+------------
+1. Starten Sie Sherman-v1.2-Windows-x86.exe (die Installation).
+2. Rainbow-Six-Ordner: Ihr Ordner „Tom Clancy's Rainbow Six“ (der mit RainbowSix.exe, v1.04,
+   ungeschützt, wie die aus der GOG-Version des Spiels; die SafeDisc-geschützte RainbowSix.exe,
+   die der offizielle Patch 1.04 installiert, kann nicht verwendet werden, ebenso wenig die
+   RainbowSix.exe v1.00 von der Verkaufs-CD). Oder der GOG-Installer selbst
+   (setup_tom_clancys_rainbow_six_....exe): Wählen Sie ihn mit „Installer...“ aus. Die
+   Installation holt die Dateien des Spiels direkt daraus (in einen Ordner innerhalb des Ziels,
+   der danach gelöscht wird), das Spiel muss also nicht zuerst installiert werden. Die Zeile über
+   dem Feld zeigt, was gefunden wurde: „Rainbow Six v1.04 gefunden.“ oder „GOG-Installer von
+   Rainbow Six v1.04 gefunden.“.
+   Sherman installieren in: Ein Ordner Sherman neben dem Installationsprogramm wird
+   vorgeschlagen und beim Klick auf Erstellen angelegt. Ein selbst gewählter Ordner muss schon
+   existieren (mit Durchsuchen können Sie einen anlegen). Legen Sie ihn nicht unter Program
+   Files an (Windows blockiert dort die Schreibzugriffe des Spiels auf seinen Ordner data).
+   Jeder Ordnername funktioniert, auch mit Leerzeichen und Punkten.
+3. Setzen Sie den Haken bei „Kampagnen übernehmen“, um Ihre gespeicherten Kampagnen zu
+   übernehmen. Nur die Kampagnen werden übernommen (data\save\<Name>.cmp und sein Ordner);
+   Tastenbelegungen und Einstellungen nicht. Lassen Sie den Haken weg, um neu anzufangen. Setzen
+   Sie den Haken bei „Eigene Pläne übernehmen“, um die Pläne zu übernehmen, die Sie erstellt
+   haben (jede Datei in data\plan, die nicht zum Spiel gehört).
+4. Eagle Watch (optional, das Missionspaket): Ist es in Ihrem Rainbow-Six-Ordner installiert,
+   zeigt die Installation „Eagle Watch im Rainbow-Six-Ordner gefunden.“ und setzt den Haken bei
+   „Eagle Watch installieren“. Andernfalls wählen Sie die Eagle-Watch-CD (oder eine Kopie davon:
+   den Ordner mit ENGLISH\RainbowSixMP.exe und data) mit Durchsuchen... oder ein Disc-Image
+   davon mit Disc-Image... (eine .cue-Datei mit ihrer .bin-Datei oder ihren .bin-Dateien, eine
+   einzelne .bin-Datei oder eine .iso-Datei: Die Dateien werden beim Erstellen von Sherman
+   daraus kopiert, und nichts davon wird behalten).
+   Im Feld von Eagle Watch übernehmen „Kampagnen übernehmen“ und „Eigene Pläne übernehmen“, was
+   Sie in Eagle Watch gespeichert und geplant haben, genauso wie bei Rainbow Six.
+   Verfügbare Sprachen (das Feld unter Eagle Watch): die Sprache des Spiels, für beide Spiele.
+   Sobald Ihr Spiel gewählt ist, listet es die Sprachen Ihrer Kopie von Rainbow Six auf (die
+   GOG-Version: nur Englisch, da der GOG-Installer keine andere hat).
+5. Klicken Sie auf Erstellen. Die Installation kompiliert zuerst den Code des Spiels für Ihren
+   Computer neu (etwa eine Minute, zwei mit Eagle Watch) und kopiert dann die Dateien des
+   Spiels. Das Feld unten zeigt, was gerade geschieht. Wenn sie fertig ist, zeigt es
+   „Installation abgeschlossen!“, Erstellen ist ausgegraut und aus Abbrechen wird Schließen.
+   Wenn etwas sie stoppt, wird der Grund rot angezeigt und der Fortschrittsbalken wird rot.
+   Starten Sie dann Sherman.exe im neuen Ordner oder die dortige Verknüpfung „Eagle Watch“ für
+   das Missionspaket.
+
+Der neue Ordner enthält Sherman.exe, Sherman-recomp-RainbowSix.so, data, music und mods (und mit
+Eagle Watch mpack und Sherman-recomp-EagleWatch.so, sowie Sherman.ini und Protokolle, sobald
+Sie spielen). Sherman.exe enthält Sherman sowie den eigenen Code und die eigenen Daten des
+Spiels, die die Installation auf Ihrem Computer aus Ihrer RainbowSix.exe entnimmt;
+Sherman-recomp-RainbowSix.so ist dieser Code, von der Installation neu kompiliert, und Sherman
+führt das Spiel daraus aus. Keines von beiden wird mit Sherman verbreitet. Ihr
+Rainbow-Six-Ordner wird nicht verändert.
+
+Die Installation kopiert: den Ordner data (von data\save nur dummy.sav, und die gespeicherten
+Kampagnen, wenn sie übernommen werden); den Ordner music (gibt es keine Musik, einen leeren
+Ordner music mit einem Hinweis, was hineingehört); Constants.txt in den neuen Ordner data.
+
+(Ohne das Fenster: Sherman-v1.2-Windows-x86.exe --source <Ordner> --dest <Ordner> [--migrate]
+[--plans] [--eaglewatch [<CD-Ordner oder Disc-Image>]] [--ewmigrate] [--ewplans]
+[--language english|french|german]. --source kann auch der GOG-Installer sein.)
+
+
+LINUX UND STEAMOS
+-----------------
+Sherman-v1.2-Linux-x86.AppImage ist die Installation von Sherman für Linux und SteamOS (auf
+einem Steam Deck: im Desktop-Modus). Sie funktioniert wie die Windows-Installation: Wählen Sie
+Ihren Rainbow-Six-Ordner (oder den GOG-Installer) und Eagle Watch, wenn Sie es haben, und
+klicken Sie auf Erstellen. Sie erstellt Sherman für Linux selbst: kein Wine oder Proton, der
+Code des Spiels läuft direkt, mit SDL3 für Fenster, Eingabe, Controller und Ton, OpenGL für das
+Bild und Shermans eigene Textdarstellung.
+1. Machen Sie das AppImage ausführbar (in Dolphin: Rechtsklick > Eigenschaften >
+   Berechtigungen > „Ausführbar“; oder chmod +x Sherman-v1.2-Linux-x86.AppImage) und öffnen
+   Sie es.
+2. Sherman installieren in: ~/.local/share/Sherman wird vorgeschlagen (beim Klick auf Erstellen
+   angelegt). Der Rest ist wie unter INSTALLATION oben (die Ordnerauswahl ist die Ihres
+   Desktops). Ohne das Fenster: Sherman-v1.2-Linux-x86.AppImage --source <Ordner> --dest
+   <Ordner> und dieselben Optionen wie bei der Windows-Installation.
+3. Starten Sie Sherman im neuen Ordner oder öffnen Sie dort „Rainbow Six.desktop“ („Eagle
+   Watch.desktop“ oder Sherman -missionpack für das Missionspaket). Fügen Sie Sherman unter
+   SteamOS als Nicht-Steam-Spiel zu Steam hinzu (ohne Proton; -missionpack in seinen
+   Startoptionen für Eagle Watch).
+Alles, was die Installation und Sherman schreiben, bleibt in Shermans Ordner: das Programm
+„Sherman“ (dahinter der Code und die Daten des Spiels aus Ihrer RainbowSix.exe), die
+Bibliotheken der Filme (lib*.so.*), der Sprach-Codec (VCT32150.dll und MVoice.vxp, aus Ihrem
+Rainbow-Six-Ordner), die Dateien des Spiels, die beiden Starter und ihr Symbol, und sobald Sie
+spielen: Sherman.ini, die Protokolle, Spielstände und ein Ordner „windows“ (wo das Spiel Windows
+vermutet: seine temporären Dateien und der Shader-Cache des Grafiktreibers). Sherman benötigt
+die 32-Bit-Systembibliotheken, die auch Steam selbst verwendet (unter SteamOS sind sie bereits
+vorhanden). Unter Linux gelten die Einstellungen in [Platform] nicht. Sherman für Linux läuft
+auch aus einem Ordner, den die Windows-Installation angelegt hat (neben dessen Sherman.exe), und
+nimmt das Spiel dann aus Sherman.exe.
+Auf einem Steam Deck öffnet sich Steams Bildschirmtastatur von selbst nur zum Benennen einer
+Kampagne und zum Speichern eines Plans; die Felder der Mehrspieler-Bildschirme (Adresse, Port,
+Name, Chat) bleiben einer Tastatur überlassen oder Steams von Hand geöffneter Tastatur
+(STEAM + X).
+
+
+NEU IN SHERMAN 1.2
+------------------
+- Französisch und Deutsch: die Seite ERWEITERT, das erweiterte Menü im Spiel, beide
+  Installationen, TextureTool und diese Datei (siehe SPRACHEN).
+- Tiefenschärfe: die Ferne leicht unscharf, scharf, wo das Fadenkreuz ist, auch im Zoom des
+  Zielfernrohrs. Standardmäßig an: TIEFENSCHÄRFE auf der Seite ERWEITERT und im erweiterten Menü
+  im Spiel.
+- Steuerung für Waffen und Ausrüstung: Nächste Waffe und Nächste Ausrüstung, die zuerst zur
+  zuletzt gewählten Waffe bzw. Ausrüstung zurückkehren (MODERN: Mausrad nach oben und nach
+  unten), und Nächste / Vorherige Waffe/Ausrüstung für alle Plätze der Reihe nach.
+- Das Mausrad und die Maustasten 4 und 5 können die Taste jeder Aktion sein.
+- Das erweiterte Menü im Spiel (F9, vorher das Grafikmenü) zeigt die Hinweise einer Einstellung,
+  wie die Seite ERWEITERT.
+- Behoben auf dem Bildschirm zur Tastenbelegung: Eine Taste konnte ungefragt bei einer anderen
+  Aktion landen (manche Aktionen haben eine zweite Taste, die der Bildschirm nicht zeigt, etwa
+  Entf für Magazin wechseln); ABBRECHEN konnte eine Aktion ohne ihre Taste lassen; eine Taste,
+  die einer Steuerung von Sherman gegeben wurde, konnte auch bei einer anderen bleiben.
+- Behoben: Die Planungstasten folgen AZERTY und anderen Tastaturbelegungen; die nicht mehr
+  nutzbare Schaltfläche M PLAYER des Mehrspieler-Bildschirms blitzt beim Öffnen nicht mehr auf.
+- Die Windows-Dateien heißen x86 (Sherman ist ein 32-Bit-Programm).
+
+
+WAS IN SHERMAN STECKT
+---------------------
+In Kürze:
+- Das ganze Spiel neu kompiliert: Die Installation wandelt den Code Ihrer eigenen RainbowSix.exe
+  (und der RainbowSixMP.exe von Eagle Watch) in C um und kompiliert ihn für Ihren Computer.
+  Sherman führt das Spiel daraus aus, und der ursprüngliche Maschinencode wird aus der Kopie,
+  die Sherman mitführt, weggelassen. Das Spiel spielt sich genau wie früher: Dieselbe Mission
+  ergibt dieselben Spielstände, Byte für Byte.
+- Windows 10/11 und Linux / SteamOS (Steam Deck), auf beiden nativ: Direct3D 11 unter Windows,
+  OpenGL und SDL3 unter Linux. Kein Wine oder Proton nötig.
+- Eine Installation für jedes System: Geben Sie ihr Ihren Rainbow-Six-Ordner oder den
+  GOG-Installer an, und Eagle Watch, wenn Sie es haben; sie erstellt einen vollständigen,
+  eigenständigen Sherman-Ordner und kann Ihre gespeicherten Kampagnen und eigenen Pläne
+  übernehmen.
+- Jede Auflösung und jedes Seitenverhältnis: Missionen im Breitbild mit größerem Blickfeld
+  (Hor+), Menüs, Filme und HUD in ihrer ursprünglichen Form, rahmenlos oder im Fenster, VSync,
+  Bildratenlimit.
+- Schönere Bilder: MSAA, anisotrope Filterung, Wasser-Shader, Himmelskuppel und geglättete
+  Himmelsverläufe, volle Sichtweite, Figuren immer in voller Detailstufe, Tiefenschärfe
+  (abschaltbar).
+- Controller (mit Vibration), die Steuerung und Bildschirmtastatur des Steam Deck, die
+  Tastenvorgaben MODERN und KLASSISCH, das GO-CODE-Menü, Maus-Rohdaten und Mausglättung.
+- Eine Seite ERWEITERT mit Einstellungen auf dem Optionsbildschirm; alles wird in Sherman.ini im
+  Sherman-Ordner gespeichert (keine Registry), der Ordner kann also überallhin verschoben oder
+  kopiert werden.
+- Ein eigener Tonmischer (Surround auf 4, 5.1 und 7.1 Lautsprechern, aus dem 3D-Ton des Spiels
+  selbst), CD-Musikspieler (der Ordner music) und Filmspieler (FFmpeg), dazu eine
+  Sprachkomprimierung im Mehrspielermodus, die auf heutigen Installationen funktioniert.
+- Mods, die für das Originalspiel gemacht wurden, im Ordner mods, die die Dateien des Spiels
+  unangetastet lassen (siehe MODS).
+- Mehrspieler im lokalen Netz oder im Internet per Adresse (MANUAL JOIN: die Adresse des Hosts,
+  Port 2346), unter Windows und unter Linux / Steam Deck. Die Firewall jedes Spielers (des Hosts
+  und derer, die beitreten) muss das Spiel hereinlassen (TCP 2346 und UDP 2347-2348; unter
+  Windows Sherman zulassen, wenn Windows fragt). Geht die Verbindung während einer Mission
+  verloren, hat die Meldung des Spiels keinen eigenen Mauszeiger: Sherman zeichnet einen, damit
+  ihr OK angeklickt werden kann (oder Eingabe). Ein Fehler des Originalspiels ist behoben: Bei
+  den Spielern, die beigetreten waren, schrien Geiseln (und andere Figuren) auf, als wären sie
+  getroffen, sobald jemand schoss (die unveränderten Gesundheitsmeldungen des Hosts wurden als
+  neue Treffer gewertet).
+- Unterstützung für Mods: Ersatztexturen und -filme (ALT. INHALTE), mit TextureTool zum
+  Erstellen von Texturpaketen, und die optionalen 2x-HD-Textur- und Filmpakete (siehe die Seite
+  des Projekts).
+
+
+WAS SHERMAN TUT
+---------------
+- Es führt den eigenen Code des Spiels aus (von der Installation in Sherman.exe eingebaut), mit
+  Direct3D 11 anstelle der DirectX-5-Darstellung des Spiels, in der Auflösung Ihres
+  Bildschirms, rahmenlos oder im Fenster.
+- Missionen füllen ein Breitbild mit größerem Blickfeld (Hor+); Menüs, Filme und das HUD
+  behalten ihre ursprüngliche Form, nie gestreckt.
+- Ein eigener Tonmischer, Filmspieler (FFmpeg) und CD-Musikspieler (der Ordner music).
+- Controller, Tastenvorgaben (KLASSISCH, MODERN, EIGENE), das GO-CODE-Menü und die Seite
+  ERWEITERT mit Einstellungen auf dem Optionsbildschirm.
+- Das Mausrad und die Maustasten 4 und 5 können die Taste jeder Aktion sein: Wählen Sie die
+  Aktion auf dem Bildschirm zur Tastenbelegung und drehen Sie dann das Rad oder drücken Sie die
+  Taste.
+- Waffen und Ausrüstung (Bildschirm zur Tastenbelegung; jede auch auf eine Taste des Controllers
+  legbar): Nächste Waffe (Waffen 1 und 2; MODERN: Mausrad nach oben) und Nächste Ausrüstung
+  (Ausrüstung 3 und 4; MODERN: Mausrad nach unten) kehren zuerst zur zuletzt gewählten Waffe
+  bzw. Ausrüstung zurück und wechseln dann zur anderen. Nächste Waffe/Ausrüstung und Vorherige
+  Waffe/Ausrüstung gehen alle Plätze der Reihe nach durch (1, 2, 3, 4 ...); sie haben keine
+  Taste, bis eine gewählt wird.
+- Keine Nutzung der Registry: Alle Optionen des Spiels werden in Sherman.ini im
+  Sherman-Ordner gespeichert, mit Ordnerpfaden relativ dazu, der Ordner kann also überallhin
+  verschoben oder kopiert werden.
+- Funktioniert ohne die Sprach-DLL von Voxware (die Sprachkomprimierung im Mehrspielermodus ist
+  dann einfach aus). Ist sie vorhanden, lädt Sherman sie selbst.
+- Benötigt: den Ordner data (mit Constants.txt darin oder neben Sherman.exe) und, für Musik, den
+  Ordner music. SMACKW32.DLL, wincd.dll und wincd.ini werden nicht benötigt.
+Ihre Optionen aus der ursprünglichen Installation (in der Registry gespeichert) werden nicht
+übernommen; das Spiel startet mit seinen Standardwerten. Gespeicherte Kampagnen werden
+übernommen, wenn die Haken zum Übernehmen in der Installation gesetzt sind.
+
+
+ERWEITERTES MENÜ IM SPIEL (F9)
+------------------------------
+F9 öffnet während einer Mission oben links ein kleines Menü, um Shermans Einstellungen beim
+Spielen umzuschalten und den Unterschied zu sehen (oder per Screenshot festzuhalten). Es hat
+vier Seiten mit Einstellungen, die sofort wirken:
+  GRAFIK     KANTENGLÄTTUNG, TEXTURFILTER, HIMMEL, WASSER, PIXELBELEUCHTUNG, TIEFENSCHÄRFE
+  ANZEIGE    VSYNC, BILDRATENLIMIT, FPS ANZEIGEN, HUD-POSITION, HUD-GRÖSSE
+  STEUERUNG  MAUS-BLICKTEMPO, MAUS-ROHDATEN, MAUSGLÄTTUNG, GAMEPAD-BLICK, GAMEPAD-Y-ACHSE,
+             STICK-GLÄTTUNG, GAMEPAD-BEWEGUNG, VIBRATION
+  TON        MUSIKLAUTSTÄRKE (die CD-Musik), LAUTSPRECHER
+Hoch und Runter wählen, Links und Rechts (oder Eingabe) ändern. Die oberste Zeile ist der Name
+der Seite: Auf ihr blättern Links und Rechts um (ebenso Tab, Bild hoch und Bild runter). F9
+oder Esc schließen es (Esc schließt nur das Menü: Drücken Sie es erneut für das Pausenmenü des
+Spiels). In diesem Menü folgt HUD-POSITION der Reihenfolge, in der das HUD über den Bildschirm
+wandert: UNTEN LINKS, MITTE, UNTEN RECHTS, AUSGEBLENDET. Die unterste Zeile zeigt die Auflösung
+des Bildes, den Renderer (OpenGL oder Direct3D 11; „(SW)“, wenn die Option des Spiels für
+erzwungene Software-Darstellung an ist, die Sherman trotzdem auf der Grafikkarte zeichnet) und
+die Bildrate. Solange es offen ist, sieht das Spiel die Tastatur nicht. Änderungen bleiben
+erhalten, wie auf der Seite ERWEITERT (wo dieselben Einstellungen sind, auf den eigenen
+Bildschirmen des Spiels, die kein erweitertes Menü im Spiel haben: Dort bleibt F9 eine Taste
+des Spiels).
+Seine Taste kann auf dem Bildschirm des Spiels zur Tastenbelegung geändert werden (REMAP
+CONTROLS in der englischen Version; die Aktion Erweitertes Menü, auf Englisch Advanced Menu).
+Dort kann ihm auch eine Controller-Taste zugewiesen werden, auf der Seite GAMEPAD (standardmäßig
+keine; auf einem Steam Deck kann Steam diese Taste auf eine Rückseitentaste legen): Steuerkreuz
+oder linker Stick wählen und ändern dann, A ändert ebenfalls, LB und RB blättern um, und B oder
+START schließen es.
+
+
+SPRACHEN
+--------
+Shermans eigener Text ist auf Englisch, Französisch oder Deutsch (diese Datei: README.txt auf
+Englisch, LISEZMOI.txt auf Französisch, LIESMICH.txt auf Deutsch).
+- Die Seite ERWEITERT und das erweiterte Menü im Spiel (F9) sind in der Sprache des Spiels: der,
+  die in der Installation unter Verfügbare Sprachen gewählt wurde. Für jede andere Sprache sind
+  sie auf Englisch. Auf Französisch sind die Menüs ohne Akzente geschrieben, wie französische
+  Spieler es wünschten; die deutschen Umlaute sind alle vorhanden.
+- Die französische Übersetzung wurde von einem französischen Spieler geprüft. Die deutsche wurde
+  von keinem Muttersprachler geprüft (der Autor spricht kein Deutsch und hat keine deutsche
+  Version des Spiels): Korrekturen sind auf der Seite des Projekts willkommen.
+- Die Installation und TextureTool sind in der Sprache Ihres Computers (Englisch für jede
+  andere Sprache als Französisch oder Deutsch). Der Installation kann man die Sprache angeben:
+  --ui-language english, french oder german (unter Windows: Sherman-v1.2-Windows-x86.exe
+  --ui-language german, aus einer Eingabeaufforderung).
+- Um eine Übersetzung der Menüs zu ändern, legen Sie im Sherman-Ordner einen Ordner lang an und
+  darin eine Textdatei (UTF-8) namens german.txt oder french.txt, mit einer Zeile für jeden zu
+  ändernden Text: der englische Text, „ = “ (Gleichheitszeichen mit Leerzeichen davor und
+  danach), dann Ihr eigener (zum Beispiel: HUD SCALE = HUD-SKALIERUNG). Ihre Zeilen werden
+  anstelle von Shermans eigenen verwendet; ShermanCore.log zeigt, in welcher Sprache die Menüs
+  sind. Shermans eigene Übersetzungen sind die Dateien im Ordner lang des Quellpakets.
+
+
+EINSTELLUNGEN (Sherman.ini, beim ersten Start angelegt)
+------------------------------------------------------
+(Die Namen und Werte in der Datei bleiben auf Englisch; in Klammern die entsprechende
+Einstellung der Menüs.)
+[Display]
+Windowed=0        ANZEIGE: 0 = rahmenlos (ein Fenster ohne Rahmen, das den Bildschirm füllt), 1 = Fenster
+WindowScale=2     Fenstergröße = 640x480 x dieser Wert (ein Fenster mit Auflösung DESKTOP)
+VSync=1           1 = mit dem Bildschirm synchronisiert
+SmoothUpscale=1   1 = weiche Skalierung, 0 = scharfe Pixel
+Stretch=0         1 = auf den ganzen Bildschirm strecken (nicht empfohlen)
+Widescreen=1      1 = Missionen nutzen die volle Bildschirmbreite mit größerem Blickfeld
+FrameRateLimit=0  begrenzt die Bildrate, z. B. 60 (0 = keine Grenze)
+FullScreen3D=1    1 = Missionen füllen den Bildschirm, das HUD schwebt; 0 = 3D über einem Streifen für das HUD
+MSAA=2            Kantenglättung der 3D-Ansicht: 0 = aus, 2, 4 oder 8
+WaterShader=1     WASSER: 1 = SHADER (offenes Wasser kräuselt sich und bewegt sich), 0 = ORIGINAL
+PixelLighting=1   PIXELBELEUCHTUNG: 1 = LICHTQUELLEN (das Licht der Lampen, Kronleuchter,
+                  Glühbirnen und Fenster jeder Karte für jedes Pixel der Wände, Böden und Decken
+                  des Gebäudes berechnet: Lichtflecken mitten auf großen Flächen, mit der
+                  Beleuchtung des Spiels selbst als Grundlage), 2 = ALLE LICHTER (auch die
+                  Lichter, die die Karten für die Stimmung in Räume setzen, ohne dass dort etwas
+                  Licht gibt), 0 = AUS
+DepthOfField=1    TIEFENSCHÄRFE: 1 = die Ferne leicht unscharf, scharf, wo das Fadenkreuz ist
+                  (auch im Zoom des Zielfernrohrs: hinter dem Ziel unscharf; Standard); 0 = AUS
+AnisotropicFiltering=16  Texturfilterung 1-16 (0 = ursprünglich, ohne Mipmaps)
+DrawDistance=Original  Original (die der jeweiligen Mission) oder Unlimited (unbegrenzt);
+                  SICHTWEITE im Menü stellt dies und RoomCulling zusammen ein
+RoomCulling=1     1 = das Raum-Culling des Spiels selbst; 0 = immer jeden erreichbaren Raum zeichnen
+Resolution=Desktop  Renderauflösung, z. B. 1920x1080 (Desktop = die Größe des Bildschirms);
+                  im Fenster die Größe des Fensters
+ShowFPS=0         1 = Bildrate im Fenstertitel und in der oberen rechten Ecke
+SkyDome=1         HIMMEL: 1 = KUPPEL (der Wolkenhimmel auf einer in der Welt festen Kuppel,
+                  gemalte Himmelsverläufe geglättet); 0 = ORIGINAL
+Movies=Full       Filme: Original, Full (ohne schwarze Balken, in eigener Form; der
+                  Standard), Stretch (gestreckt) oder Skip (die Filme vor dem Titelbild werden
+                  übersprungen)
+DisableLOD=1      1 = Figuren verwenden immer ihr detailliertestes Modell
+[Input]
+MouseLookRaw=1    1 = Blicktempo mit der Maus wie im Original
+MouseLookScale=1  Faktor für das Blicktempo mit der Maus (0,25 bis 4 auf dem Balken des Menüs)
+RawMouse=1        MAUS-ROHDATEN: Blicksteuerung direkt von der Maus (ohne Zeigerbeschleunigung)
+MouseSmoothing=0  0 = aus, 1 = niedrig, 2 = hoch
+[Gamepad]
+A=Manipulate ...  eine Zeile pro Eingabe des Controllers: die Aktion des Spiels, die sie
+                  ausführt (None = nichts); eingestellt auf dem Bildschirm zur Tastenbelegung,
+                  Seite GAMEPAD. Shermans eigene: GoCodeMenu, WeaponCycle und PreviousWeapon
+                  (nächste / vorherige Waffe/Ausrüstung), NextWeaponOnly (nächste Waffe),
+                  NextEquipment (nächste Ausrüstung), GraphicsMenu (das erweiterte Menü im Spiel)
+DPadUpLong=ROESpeed  die Aktion einer gehaltenen Eingabe (langer Druck); keine Zeile = keine
+Layout=2          die aktuelle Standardbelegung des Controllers wurde eingerichtet
+Rumble=1          VIBRATION: 0 = aus
+LookSpeed=0.315   Faktor für das Blicktempo mit dem rechten Stick (GAMEPAD-BLICK; 0.315 = 31 %)
+InvertLook=0      1 = nach oben drücken lässt nach unten blicken
+Movement=Analogue GAMEPAD-BEWEGUNG: Analogue (analog) oder AlwaysRun (immer rennen)
+Smoothing=1       STICK-GLÄTTUNG für den rechten Stick: 0 = aus, 1 = niedrig, 2 = hoch
+Enabled=1         0 = Controller werden nicht verwendet
+[Keyboard]
+GoCodeMenu=0      die Taste (virtueller Tastencode) oder Maustaste, die für das GO-CODE-Menü gehalten wird (0 = keine)
+GraphicsMenu=120  die Taste (oder Maustaste) für das ERWEITERTE MENÜ im Spiel (120 = F9; 0 = keine)
+[Audio]
+CDMusic=1         1 = den Soundtrack aus dem Ordner music abspielen (eingebaut)
+MusicVolume=100   0-100
+Speakers=Surround Surround: der 3D-Ton des Spiels auf die Lautsprecher verteilt, wenn die
+                  Tonausgabe 4, 5.1 oder 7.1 davon hat (Stereo bei einer Stereo-Ausgabe);
+                  Stereo: immer Stereo (LAUTSPRECHER auf der Seite ERWEITERT und auf der Seite
+                  TON des erweiterten Menüs im Spiel)
+[HUD]
+Position=Middle   Middle (Mitte), BottomLeft (unten links), BottomRight (unten rechts) oder Hidden (ausgeblendet) (nur das HUD)
+Scale=Medium      Large (Originalgröße), Medium (65 %) oder Small (35 %): HUD, Dialoge,
+                  Hinweise und Fadenkreuz
+[Mods]
+UseAlternativeAssets=1  ALT. INHALTE: 1 = Dateien in mods\data (Eagle Watch: mods\mpack) werden
+                  anstelle der Dateien des Spiels verwendet, und Dateien, die ein Mod hinzufügt,
+                  werden wie die des Spiels verwendet (standardmäßig an: ohne etwas in mods
+                  ändert sich nichts; 0 = nur die Dateien des Spiels)
+[Compatibility]
+FPUSinglePrecision=1  1 = Gleitkomma-Genauigkeit, wie Direct3D 5 sie eingestellt hat (auf 1 lassen)
+VertexFog=1       1 = Nebel nach der Entfernung berechnet, wie Direct3D 5 es tat (auf 1 lassen)
+[Debug]
+LogLevel=1        2 = ausführliches Protokoll (für Fehlermeldungen)
+LoadProfiler=1    protokolliert, womit das Spiel beschäftigt ist, wann immer das Bild 1,5 s stehen bleibt
+GLDebug=0         1 = die eigenen Meldungen des Grafiktreibers im Protokoll (mit Renderer=OpenGL)
+SoundLog=0        1 = jeder Ton, den das Spiel abspielt, stoppt und lädt, in ShermanSound.log;
+                  F11 (oder beide Controller-Sticks zusammen gedrückt) setzt eine Markierung hinein
+WaterTest=0       (für einen Fehler des Grafiktreibers) ein Teil von WASSER: SHADER weggelassen:
+                  1 die Wellen, die die Textur bewegen, 2 ihre Schattierung, 3 ihr Ausblenden mit
+                  der Entfernung, 4 alles; 5 (OpenGL) das Wasser danach eingefärbt, was wo
+                  schiefgeht: Magenta, Cyan, Gelb oder Rot ein Fehler, Grün keiner (Dunkelgrün:
+                  Wellen ausgeblendet); 6 (OpenGL) seine Texturposition: Magenta oder Cyan ein
+                  Fehler, sonst Streifen
+OneCPU=0          1 = das Spiel nur auf einem Prozessorkern, wie auf den Computern von 1998
+                  (mit SoundLog=1: um herauszufinden, ob ein Tonfehler von den Threads des
+                  Spiels kommt)
+[Platform]        zum Testen der Teile der Linux-Version unter Windows (keiner davon ist nötig;
+                  sie werden ausgeschaltet eingetragen, mit einem ; davor):
+                  Window=SDL (Fenster und Eingabe über SDL3), Text=Sherman (der Text des Spiels
+                  von Sherman gezeichnet), Renderer=OpenGL (mit Window=SDL)
+[Game]            die eigenen Optionen des Spiels (was früher in der Registry stand)
+                  (Language=dword:0 Englisch, 1 Französisch, 2 Deutsch: von Sherman auf die
+                  Sprache des installierten Spieltextes gesetzt, wenn es fehlt oder eine Sprache
+                  nennt, die nicht installiert ist)
+[FilmAreas]       wo das Bild in jedem Film liegt (von Sherman ermittelt; zum Neuermitteln löschen)
+
+
+TEXTURETOOL
+-----------
+TextureTool (TextureTool-v1.0-Windows-x86.exe unter Windows, TextureTool-v1.0-Linux-x86.AppImage
+unter Linux und SteamOS; es hat eine eigene Versionsnummer) wandelt .RSB-Bilder von Rainbow Six
+in .PNG um und zurück. Es verändert nie die Dateien des Spiels. Beide Versionen erzeugen genau
+dieselben Dateien, und ein auf einem System umgewandelter Ordner lässt sich auf dem anderen
+zurückwandeln.
+- RSB zu PNG (ein Ordner mit seinen Unterordnern oder einzelne Dateien): Die PNGs kommen in
+  einen Ordner Converted_to_PNG im umgewandelten Ordner, in dieselben Unterordner (data\texture
+  -> data\texture\Converted_to_PNG). Exakt, ohne Verlust. Die wenigen Texturen, die das Spiel
+  als BMP mitliefert, werden unverändert dorthin kopiert, sodass die Bearbeitung dieses Ordners
+  jede Textur abdeckt. Converted_to_PNG\Sherman_TextureTool.txt hält fest, was jedes Bild war
+  (sein Aufbau, seine Größe und seine durchsichtige Farbe).
+- Durchsichtige Bilder werden zu PNGs mit Transparenz, mit denen Hochskalierer und
+  Bildbearbeitungen gut umgehen:
+  - die 4444-Bilder des Spiels (Feuer, Nebel, Glas...) mit ihrer eigenen Transparenz;
+  - die mit Schlüsselfarbe (Bäume, Geländer, Gitter, Blumen, Zäune...): Das Spiel lässt bei
+    jedem eine Farbe weg, wie seine data\texture\Sherman.CXP aufführt (auch die von Eagle Watch,
+    mpack\texture\Sherman.CXP). TextureTool liest diese Liste (es sucht sie in den Ordnern über
+    den Bildern und neben sich selbst): Diese Pixel sind im PNG durchsichtig, darunter die Farben
+    des umgebenden Bildes, sodass ein Hochskalierer keine Hintergrundfarbe in die Ränder mischen
+    kann.
+- PNG (oder BMP) zu RSB (ein Ordner Converted_to_PNG oder einzelne Dateien daraus): Die RSBs
+  kommen in einen Ordner Game_Ready_Textures daneben (data\texture\Game_Ready_Textures), in
+  dieselben Unterordner und mit demselben Aufbau wie die Originale (mit Palette oder ohne, 565
+  oder 4444); Bilder, die BMPs waren, werden unverändert kopiert. Sein Inhalt ist bereit für
+  mods\data (ALT. INHALTE), an derselben Stelle unter mods\data wie unter data (für Eagle Watch:
+  mods\mpack, wie unter mpack).
+  - Bilder mit Schlüsselfarbe: Jedes Pixel, das weniger als halb deckend ist, wird exakt zur
+    durchsichtigen Farbe des Spiels, einzelne verirrte Pixel in den durchsichtigen Teilen werden
+    entfernt, und ein sichtbares Pixel, das genau diese Farbe ergäbe, wird um eine Abstufung
+    verschoben (sonst würde das Spiel es weglassen).
+  - Ein Bild, das eine Transparenz bekommen hat, die es nicht hatte, wird zu 4444.
+    Durchsichtige Pixel nehmen die Farbe des Bildes neben ihnen an, damit kein dunkler oder
+    heller Saum erscheint, wo das Spiel Ränder überblendet.
+  - BMPs früherer TextureTools (Converted_to_BMP) lassen sich weiterhin zurückwandeln; ein
+    durchsichtiges Bild in einer BMP hat keine eigene Transparenz und wird nach seinen Farben
+    gelesen, die ein Hochskalierer verwischt: Wandeln Sie bei diesen die RSB erneut in PNG um und
+    skalieren Sie das PNG hoch.
+- Größere Bilder funktionieren: Eine Textur kann durch eine andere Größe ersetzt werden.
+  Behalten Sie dieselbe Form bei (ein 64x128-Bild als 128x256), da das Spiel Texturen nach ihren
+  Proportionen platziert.
+- Schaltflächen für einzelne Dateien oder ganze Ordner; Dateien können auch auf das Fenster
+  gezogen werden (unter Windows auch auf das Programm selbst). Aus einer Eingabeaufforderung:
+  TextureTool-v1.0-Windows-x86.exe [-topng | -torsb] <Dateien oder Ordner>; unter Linux, aus
+  einem Terminal: ./TextureTool-v1.0-Linux-x86.AppImage [-topng | -torsb] <Dateien oder
+  Ordner>.
+- Linux: Machen Sie es zuerst ausführbar (in Dolphin: Rechtsklick > Eigenschaften >
+  Berechtigungen > „Ausführbar“; oder chmod +x TextureTool-v1.0-Linux-x86.AppImage) und öffnen
+  Sie es dann. Es benötigt dieselben 32-Bit-Systembibliotheken wie Sherman (unter SteamOS sind
+  sie bereits vorhanden).
+- Es speichert keine Einstellungen und keinen Cache: Es schreibt nur die umgewandelten Bilder
+  und in jeden Ordner Converted_to_PNG eine Liste, was jedes Bild war
+  (Sherman_TextureTool.txt).
+
+MODS
+----
+Ein für das Originalspiel gemachter Mod (neue Waffen, Töne, Texte) kommt nach mods\data, so wie
+er nach data gekommen wäre: Ein Mod, gepackt mit einem Ordner data an oberster Stelle, wird in
+den Ordner mods entpackt (seine data\kit\primary.itm wird zu mods\data\kit\primary.itm). Seine
+Dateien ersetzen die gleichnamigen des Spiels, und die Dateien, die er hinzufügt, werden wie die
+des Spiels gefunden (in seinen Listen von Waffen, Bildern und Tönen); der Ordner data des Spiels
+bleibt, wie er ist, sodass das Leeren von mods (oder ERWEITERT > ALT. INHALTE aus) das
+Originalspiel zurückbringt. Eagle Watch: mods\mpack.
+
+EIN TEXTURPAKET ERSTELLEN
+-------------------------
+Ein Texturpaket ist ein Ordner mit Ersatztexturen, der den Ordner data des Spiels nachbildet:
+  mods\data\map\m01\drawer.RSB          ersetzt  data\map\m01\drawer.RSB
+  mods\data\character\...\x.RSB         ersetzt  data\character\...\x.RSB
+Das Paket für Eagle Watch kommt nach mods\mpack, genauso aufgebaut (für seine eigenen Texturen,
+die in mpack liegen, und die von Rainbow Six, die es verwendet: Während Eagle Watch läuft, wird
+nur mods\mpack gelesen). ERWEITERT > ALT. INHALTE ist standardmäßig an, ein Paket wirkt also,
+sobald es an seinem Platz ist (für das, was das Spiel danach lädt). Nur die Dateien im Paket
+werden ersetzt, ein Paket kann also so wenige Texturen enthalten, wie man möchte. Ein Paket,
+gepackt mit dem Ordner mods an oberster Stelle (mods\data\... oder mods\mpack\...), wird
+installiert, indem man es in den Sherman-Ordner entpackt.
+1. Wandeln Sie die Originale mit TextureTool in PNG um (siehe TEXTURETOOL).
+2. Bearbeiten oder skalieren Sie die PNGs hoch: jede Größe, solange die Form gleich bleibt
+   (64x128 -> 128x256).
+3. Wandeln Sie sie mit TextureTool zurück in RSB um und legen Sie den Inhalt von
+   Game_Ready_Textures nach mods\data (Eagle Watch: mods\mpack).
+Mehr ist nicht nötig. Sherman behandelt jedes Bild eines Pakets wie das Original, das es
+ersetzt: Ist das Original Wasser, bekommt der Ersatz WASSER: SHADER; ist das Original einer der
+Himmels- (oder anderen) Verläufe, die Sherman glättet, wird auch der Ersatz geglättet; alles
+andere bleibt, wie es ist. Behalten Sie für einen Ersatz denselben Ort und denselben Dateinamen
+wie für sein Original. ShermanCore.log listet die verwendeten Ersatzdateien auf („mods: ...“)
+und die, die als Wasser oder Verläufe behandelt werden („as its original“).
+Lassen Sie die 2D-Grafiken weg (data\bitmap, data\shell, data\font und die Ladebildschirme): Das
+Spiel platziert seine Menüs und sein HUD nach der Größe dieser Bilder, sie zu vergrößern bringt
+also die Menüs durcheinander.
+
+
+CODE VON DRITTEN
+----------------
+libsmacker (Greg Kennedy, LGPL 2.1) dekodiert .smk-Filme; stb_vorbis, dr_mp3 und dr_flac
+(gemeinfrei / MIT) dekodieren die Musik. Ihre Quellen und Lizenzen sind im Quellpaket
+(src/third_party); Sie dürfen Sherman mit einer veränderten libsmacker mithilfe des Makefile
+neu erstellen.
+
+Die Installation liest den GOG-Installer mit den Decodern des LZMA SDK (Igor Pavlov,
+gemeinfrei) und tinf (Joergen Ibsen, zlib-Lizenz: „tinf - tiny inflate library, Copyright (c)
+2003-2019 Joergen Ibsen“), in src/third_party/lzma und src/third_party/tinf. Ihr Lesen des
+Inno-Setup-Formats folgt innoextract (Daniel Scharrer, zlib-Lizenz); kein Code von innoextract
+ist enthalten. TextureTool liest PNGs mit demselben tinf.
+
+FFmpeg 7.1 (https://ffmpeg.org, LGPL 2.1 oder später) spielt die Filme und ihre Ersatzfilme ab:
+avcodec-61.dll, avformat-61.dll, avutil-59.dll, swresample-5.dll und swscale-8.dll neben
+Sherman.exe, erstellt aus dem unveränderten Quellcode von FFmpeg n7.1, wie in
+third_party/ffmpeg/BUILD.txt beschrieben. Dieser Quellcode (ffmpeg-n7.1-source.tar.gz) ist im
+Quellpaket von Sherman. Sherman lädt diese DLLs zur Laufzeit, Sie dürfen sie also durch Ihren
+eigenen Build von FFmpeg 7.1 ersetzen. FFmpeg ist eine Marke von Fabrice Bellard.
+
+TinyCC 0.9.28rc (Tiny C Compiler, https://repo.or.cz/tinycc.git, LGPL 2.1) kompiliert das neu
+kompilierte Spiel während der Installation. Es ist ein eigenes Programm, das die Installation
+ausführt (tcc.exe, in der Windows-Installation mitgeführt und in einen Ordner im Ziel
+geschrieben, solange es gebraucht wird; tcc im Linux-AppImage), zusammen mit seiner
+Laufzeitbibliothek libtcc1.a (GPL 2 oder später, mit einer Ausnahme, die das, was damit gelinkt
+wird, uneingeschränkt lässt); nichts davon ist in Sherman oder die Installation gelinkt. Es
+wurde aus dem Quellcode von Commit 6b8bc7f mit einer Änderung von Sherman erstellt
+(Registervariablen, third_party/tinycc/sherman-regvars.patch); der Quellcode, die Änderung,
+seine Lizenz und wie es erstellt wurde (tools/build_tcc.sh) sind im Quellpaket von Sherman
+(third_party/tinycc). Sie dürfen es und damit die Installation neu erstellen.
+
+SDL 3.2 (Simple DirectMedia Layer, https://libsdl.org, zlib-Lizenz: „Copyright (C) 1997-2025
+Sam Lantinga“) ist in Sherman.exe eingebaut, für Fenster, Eingabe und Controller, wenn
+[Platform] Window=SDL gesetzt ist (und in der Linux-Version). Seine Header und seine Lizenz sind
+in third_party/sdl3 im Quellpaket.
+
+Sherman Text, die Schrift, mit der Sherman den Oberflächentext des Spiels zeichnet, wenn
+[Platform] Text=Sherman gesetzt ist (und in der Linux-Version), ist von Liberation Sans 2.1.5
+abgeleitet (Digitized data copyright (c) 2010 Google Corporation; Copyright (c) 2012 Red Hat,
+Inc.) und steht unter der SIL Open Font License 1.1: third_party/fonts/LICENSE-ShermanText.txt
+im Quellpaket.
+
+
+PROBLEME?
+---------
+Senden Sie ShermanCore.log (Shermans Protokoll) und Sherman.log (das eigene Protokoll des
+Spiels) aus dem Spielordner. Alle 10 Sekunden hält ShermanCore.log die Bildrate fest.
+
+Systemvoraussetzungen: Windows 10 oder 11 (oder SteamOS/Linux über Proton) und eine
+Direct3D-11-Grafikkarte.

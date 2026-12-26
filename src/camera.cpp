@@ -217,7 +217,8 @@ static KeyDefaultsFn s_keyDefaultsOrig;
 // ACCEPTed). Which one is in use is seen from the key table itself: any change makes it CUSTOM.
 // A preset is put in through the game's own DEFAULT (so its screen shows it): g_keyPresetReq
 // says which for the next defaults.
-int g_keyPresetReq = 1;                         // 0 CLASSIC, 1 MODERN, 2 CUSTOM (for the next defaults only)
+int g_keyPresetReq = 1;                         // 0 CLASSIC, 1 MODERN, 2 CUSTOM, 3 the table as it is (for the next defaults only)
+static int32_t s_keepTable[256];                // (3: the table to put back, so that the screen shows it)
 static uint8_t* s_keyObj = nullptr;              // the game's key table object (this+4: 256 actions)
 static int s_customKeys[256]; static int s_customKnown = -1;
 static void LoadCustomKeys() {
@@ -269,17 +270,25 @@ static void ModernOver(int32_t* map) {
     map[0xb3] = PREV_TEAM; map[0xb5] = NEXT_TEAM; map['H'] = HOLD;   // 0xb3 COMMA, 0xb5 PERIOD
     map[0xb6] = WATCH_NEXT; map['X'] = RATE;                         // 0xb6 SLASH
 }
+bool MenuRemapShowing();
+void KeyShermanModernUpdate();
 static void __fastcall Hook_KeyDefaults(uint8_t* self, void*) {
     s_keyObj = self;
     s_keyDefaultsOrig(self, nullptr);
     int req = g_keyPresetReq; g_keyPresetReq = 1;
     int32_t* map = (int32_t*)(self + 4);
+    if (req == 3) { memcpy(map, s_keepTable, sizeof s_keepTable); return; }
     if (req == 0) { Log("keys: CLASSIC"); return; }
     ModernOver(map);
+    if (req == 1 && !MenuRemapShowing()) KeyShermanModernUpdate();   // (MODERN at the start: Sherman's earlier MODERN keys, today's)
     if (req == 2) { LoadCustomKeys(); if (s_customKnown == 1) for (int i = 0; i < 256; i++) map[i] = s_customKeys[i]; Log("keys: CUSTOM"); }
 }
 static void MigrateModern();
-void KeyNoteTable(uint8_t* obj) { if (!s_keyObj) { s_keyObj = obj; MigrateModern(); } }
+void KeyNoteTable(uint8_t* obj) {
+    if (!s_keyObj) { s_keyObj = obj; MigrateModern(); }
+    static bool shChecked = false;                  // (once: Sherman's keys may be read after the table was made)
+    if (!shChecked) { shChecked = true; KeyShermanModernUpdate(); }
+}
 // the preset the key table is now: 0 CLASSIC, 1 MODERN, 2 CUSTOM (-1 not known yet)
 int PadShKey(int i); void PadSetShKey(int i, int vk); void PadShPreset(int preset, int* out);
 static void FilterShown(int32_t* t) {             // (only the actions REMAP CONTROLS shows count)
@@ -325,6 +334,12 @@ std::vector<int> KeysForAction(int a) {
 bool KeyKnown() { return s_keyObj != nullptr; }
 // the action on a game key code now (0: none, or the table not known yet)
 int KeyActionOf(int code) { return s_keyObj && code >= 0 && code < 256 ? ((const int32_t*)(s_keyObj + 4))[code] : 0; }
+// the whole key table (false: not known yet); one key's action changed; the table kept for
+// g_keyPresetReq 3 (the game's DEFAULT then puts it back, and its screen shows it)
+bool KeyTableCopy(int32_t* out) { if (!s_keyObj) return false; memcpy(out, s_keyObj + 4, 256 * sizeof(int32_t)); return true; }
+void KeySetActionOf(int code, int action) { if (s_keyObj && code >= 0 && code < 256) ((int32_t*)(s_keyObj + 4))[code] = action; }
+bool KeyKeepTable() { return KeyTableCopy(s_keepTable); }
+bool KeyTableSet(const int32_t* t) { if (!s_keyObj) return false; memcpy(s_keyObj + 4, t, 256 * sizeof(int32_t)); return true; }
 // the one key to name for an action (the training hints): with more than one key on it (MODERN
 // puts its keys over CLASSIC's, which stay), the key of the preset in use: CLASSIC's own, else one
 // that CLASSIC does not have on it. -1: none.
@@ -353,6 +368,25 @@ bool KeyNeedsModernUpdate() {
     if (memcmp(live, old, 1024) == 0) return true;
     ClassicTable(old); ModernOverV2(old); FilterShown(old);
     return memcmp(live, old, 1024) == 0;
+}
+// Sherman's keys at MODERN's earlier form (the wheel on NEXT / PREVIOUS WEAPON/ITEM) with the game's
+// at MODERN: Sherman's brought to today's MODERN (the wheel on NEXT WEAPON / NEXT ITEM). A table
+// that differs anywhere is CUSTOM, and kept.
+bool PadShIsModernV1();
+void KeyShermanModernUpdate() {
+    if (!s_keyObj || !s_keyDefaultsOrig || !PadShIsModernV1()) return;
+    static std::vector<uint8_t> scratch;
+    scratch.assign(0x1000, 0);
+    memcpy(scratch.data(), s_keyObj, 0x4d8);
+    memset(scratch.data() + 4, 0, 1024);
+    s_keyDefaultsOrig(scratch.data(), nullptr);
+    int32_t* t = (int32_t*)(scratch.data() + 4);
+    ModernOver(t); FilterShown(t);
+    int32_t live[256]; memcpy(live, s_keyObj + 4, 1024); FilterShown(live);
+    if (memcmp(live, t, 1024) != 0) return;
+    int sh[SH_KEYS]; PadShPreset(1, sh);
+    for (int i = 0; i < SH_KEYS; i++) PadSetShKey(i, sh[i]);
+    Log("keys: Sherman's keys brought to the current MODERN (the wheel: NEXT WEAPON, NEXT ITEM)");
 }
 static void MigrateModern() {
     if (MenuRemapShowing() || !KeyNeedsModernUpdate()) return;
@@ -403,7 +437,7 @@ void KeySaveCustomIfAny() {
 }
 bool KeyCustomKnown() { LoadCustomKeys(); return s_customKnown == 1; }
 void KeyCustomSh(int* sh) {
-    // every one of Sherman's keys (SH_KEYS of them); any the line lacks: CLASSIC's (GRAPHICS MENU: F9)
+    // every one of Sherman's keys (SH_KEYS of them); any the line lacks: CLASSIC's (ADVANCED MENU: F9)
     PadShPreset(0, sh);
     std::string b = plat::IniGet(GameDir() + "Sherman.ini", "Keyboard", "CustomShermanKeys", "");
     const char* c = b.c_str();

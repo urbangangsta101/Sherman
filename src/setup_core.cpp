@@ -3,6 +3,7 @@
 // functions (sfs::), the messages that name the program, and the parts each setup does its own
 // way (writing the program and its libraries, the Eagle Watch launcher).
 #include "setup_core.h"
+#include "lang.h"
 #include "gameimage.h"
 #include "gogsetup.h"
 #include "discimage.h"
@@ -244,8 +245,8 @@ static void WriteLanguage(const std::string& dst, const std::string& src, const 
     }
     std::string out;
     for (auto& l : lines) out += l + "\r\n";
-    if (WriteAll(ini, out.data(), out.size())) Status("  Language: " + lang + " (Sherman.ini)");
-    else StatusError("Could not write " + ini);
+    if (WriteAll(ini, out.data(), out.size())) Status(TRF("  Language: %s (Sherman.ini)", lang.c_str()));
+    else StatusError(TRF("Could not write %s", ini.c_str()));
 }
 
 // A map's room file (map\<name>.SHT, which the game works out from the map and keeps) is read
@@ -267,39 +268,39 @@ static void RoomFilesAfterMaps(const std::string& mapDir) {
         auto m = maps.find(l.substr(0, l.size() - 4));
         if (m != maps.end() && sfs::DateAfter(mapDir + f, mapDir + m->second)) n++;
     }
-    if (n) { char kb[160]; snprintf(kb, sizeof kb, "  %d map room files (.SHT) dated after their maps, so the game uses them as they come.", n); Status(kb); }
+    if (n) Status(TRF("  %d map room files (.SHT) dated after their maps, so the game uses them as they come.", n));
 }
 
 static bool Install() {
     std::string src = Slash(FullPath(s_srcDir)), dst = Slash(FullPath(s_dstDir));
-    if (s_srcDir.empty() || s_dstDir.empty()) { StatusError("Choose the Rainbow Six folder and the folder to install Sherman in."); return false; }
+    if (s_srcDir.empty() || s_dstDir.empty()) { StatusError(TR("Choose the Rainbow Six folder and the folder to install Sherman in.")); return false; }
     std::string ls = Lower(src), ld = Lower(dst);
-    if (ls == ld) { StatusError("The destination must be a different folder from the Rainbow Six folder."); return false; }
-    if (ld.compare(0, ls.size(), ls) == 0) { StatusError("The destination cannot be inside the Rainbow Six folder."); return false; }
+    if (ls == ld) { StatusError(TR("The destination must be a different folder from the Rainbow Six folder.")); return false; }
+    if (ld.compare(0, ls.size(), ls) == 0) { StatusError(TR("The destination cannot be inside the Rainbow Six folder.")); return false; }
 
     // 1. the game itself
-    Status("Checking " + src + "RainbowSix.exe ...");
+    Status(TRF("Checking %s ...", (src + "RainbowSix.exe").c_str()));
     std::vector<uint8_t> exe;
-    if (!ReadAll(src + "RainbowSix.exe", exe)) { StatusError("RainbowSix.exe was not found in " + src); return false; }
+    if (!ReadAll(src + "RainbowSix.exe", exe)) { StatusError(TRF("RainbowSix.exe was not found in %s", src.c_str())); return false; }
     GameImage img; std::string why;
     if (!ParseGameExe(exe, img, why)) {
         // a different build (the SafeDisc-protected v1.04 from the official patch, the v1.00 from
         // the retail CD, ...) gets the plain advice; a damaged file also says what is wrong
         bool other = why.find("not Rainbow Six v1.04") == std::string::npos;
-        StatusError(std::string("Please use an unprotected v1.04 RainbowSix.exe, such as the one in the GOG version of the game.") +
-               (other ? " (This RainbowSix.exe cannot be used: " + why + ".)" : ""));
+        StatusError(std::string(TR("Please use an unprotected v1.04 RainbowSix.exe, such as the one in the GOG version of the game.")) +
+               (other ? TRF(" (This RainbowSix.exe cannot be used: %s.)", TR(why.c_str())) : std::string()));
         return false;
     }
-    if (!IsDir(src + "data")) { StatusError("The data folder was not found in " + src); return false; }
+    if (!IsDir(src + "data")) { StatusError(TRF("The data folder was not found in %s", src.c_str())); return false; }
     std::string constants = IsFile(src + "Constants.txt") ? src + "Constants.txt" : IsFile(src + "data\\Constants.txt") ? src + "data\\Constants.txt" : "";
-    if (constants.empty()) { StatusError("Constants.txt was not found in " + src); return false; }
+    if (constants.empty()) { StatusError(TRF("Constants.txt was not found in %s", src.c_str())); return false; }
     // the suggested folder (Sherman, beside the setup) is made if needed; a folder of the user's
     // own choosing must already exist (Browse can make one)
     if (!IsDir(dst)) {
         bool suggested = !s_defaultDst.empty() && Lower(dst) == Lower(Slash(FullPath(s_defaultDst)));
-        if (!suggested && !s_quiet) { StatusError("The folder " + dst + " does not exist. Choose an existing folder (Browse can make a new one)."); return false; }
-        if (!MakeDirs(dst)) { StatusError("Could not create " + dst); return false; }
-        Status("Created " + dst);
+        if (!suggested && !s_quiet) { StatusError(TRF("The folder %s does not exist. Choose an existing folder (Browse can make a new one).", dst.c_str())); return false; }
+        if (!MakeDirs(dst)) { StatusError(TRF("Could not create %s", dst.c_str())); return false; }
+        Status(TRF("Created %s", dst.c_str()));
     }
 
     // Eagle Watch's program (checked first: the recompiling comes before anything is written)
@@ -312,11 +313,11 @@ static bool Install() {
         // language's would leave the game none to show)
         bool have[3]; RainbowSixLanguages(src, have);
         std::string list;
-        for (int i = 0; i < 3; i++) if (have[i]) { if (!list.empty()) list += ", "; list += kLanguageNames[i]; }
+        for (int i = 0; i < 3; i++) if (have[i]) { if (!list.empty()) list += ", "; list += TR(kLanguageNames[i]); }
         int li = -1; for (int i = 0; i < 3; i++) if (lang == kLanguages[i]) li = i;
         if (!list.empty() && (li < 0 || !have[li])) {
-            StatusError("This copy of Rainbow Six has no " + std::string(li >= 0 ? kLanguageNames[li] : lang.c_str()) + " text (it has: " + list +
-                        "). Choose its language, or a copy of Rainbow Six in that language.");
+            StatusError(TRF("This copy of Rainbow Six has no %s text (it has: %s). Choose its language, or a copy of Rainbow Six in that language.",
+                            li >= 0 ? TR(kLanguageNames[li]) : lang.c_str(), list.c_str()));
             return false;
         }
     }
@@ -324,12 +325,12 @@ static bool Install() {
         std::string ewExe;
         if (ewInstalled) { ewExe = src + "RainbowSixMP.exe"; ewData = src + "data\\"; }
         else if (EagleWatchMedia(s_ewDir)) { ewExe = EagleWatchMediaExe(s_ewDir, lang); ewData = Slash(FullPath(s_ewDir)) + "data\\"; }
-        else { StatusError("Eagle Watch was not found: choose the Eagle Watch CD (or a copy of it: the folder with ENGLISH\\RainbowSixMP.exe and data), or its disc image, or untick Install Eagle Watch."); return false; }
-        Status("Checking " + ewExe + " ...");
+        else { StatusError(TR("Eagle Watch was not found: choose the Eagle Watch CD (or a copy of it: the folder with ENGLISH\\RainbowSixMP.exe and data), or its disc image, or untick Install Eagle Watch.")); return false; }
+        Status(TRF("Checking %s ...", ewExe.c_str()));
         std::string mpWhy;
-        if (!ReadAll(ewExe, ewProgram)) { StatusError("Could not read " + ewExe); return false; }
+        if (!ReadAll(ewExe, ewProgram)) { StatusError(TRF("Could not read %s", ewExe.c_str())); return false; }
         if (!ParseGameExe(ewProgram, mpImg, mpWhy, true)) {
-            StatusError("This RainbowSixMP.exe cannot be used: " + mpWhy + ".");
+            StatusError(TRF("This RainbowSixMP.exe cannot be used: %s.", TR(mpWhy.c_str())));
             return false;
         }
     }
@@ -338,7 +339,7 @@ static bool Install() {
     // written into Sherman below leave its original instructions out
     if (!SetupRecompile(dst, exe, s_doEW ? &ewProgram : nullptr, *H, img, s_doEW ? &mpImg : nullptr)) return false;
 
-    Status(std::string("Writing ") + H->programName + " ...");
+    Status(TRF("Writing %s ...", H->programName));
     std::vector<uint8_t> out;                                       // (what follows the program)
     std::vector<uint8_t> blob = SerializeGameImage(img);
     out.insert(out.end(), blob.begin(), blob.end());                // the game, after Sherman's own program
@@ -356,11 +357,11 @@ static bool Install() {
         out.insert(out.end(), mpTail, mpTail + 8);
     }
     if (!H->writeProgram(dst, out)) return false;
-    char kb[128]; snprintf(kb, sizeof kb, "  %s written (the game's data: %u KB%s).", H->programName, (unsigned)(blob.size() / 1024), s_doEW ? ", and Eagle Watch's" : "");
-    Status(kb);
+    Status(s_doEW ? TRF("  %s written (the game's data: %u KB, and Eagle Watch's).", H->programName, (unsigned)(blob.size() / 1024))
+                  : TRF("  %s written (the game's data: %u KB).", H->programName, (unsigned)(blob.size() / 1024)));
 
     // 2. the data folder
-    Status("Copying the data folder ...");
+    Status(TR("Copying the data folder ..."));
     std::vector<std::string> files, dirs;
     ListTree(src + "data\\", "", files, dirs);
     // saved campaigns: data\save\<name>.cmp, with the campaign's own folder data\save\<name>
@@ -405,34 +406,34 @@ static bool Install() {
         }
         todo.push_back(f);
     }
-    if (!MakeDirs(dst + "data")) { StatusError("Could not create " + dst + "data"); return false; }
+    if (!MakeDirs(dst + "data")) { StatusError(TRF("Could not create %s", (dst + "data").c_str())); return false; }
     // the folders of the files copied, and the game's own empty ones
     for (const char* d : { "save", "temp", "shell\\general", "plan" }) MakeDirs(dst + "data\\" + d);
     MakeDirs(dst + "mods\\data");                  // (Sherman's: alternative files, laid out as data is)
     for (auto& f : todo) { size_t sl = f.find_last_of('\\'); if (sl != std::string::npos) MakeDirs(dst + "data\\" + f.substr(0, sl)); }
     int done = 0, failed = 0;
     for (auto& f : todo) {
-        if (!Copy(src + "data\\" + f, dst + "data\\" + f)) { failed++; StatusError("  could not copy data\\" + f); }
+        if (!Copy(src + "data\\" + f, dst + "data\\" + f)) { failed++; StatusError(TRF("  could not copy %s", ("data\\" + f).c_str())); }
         if (++done % 25 == 0 || done == (int)todo.size()) Progress(done, (int)todo.size());
     }
-    if (failed) { StatusError("Some files could not be copied."); return false; }
-    snprintf(kb, sizeof kb, "  %d files copied.", done); Status(kb);
-    if (skippedEw) { snprintf(kb, sizeof kb, "  (%d of Eagle Watch's files left out of data: they are its own)", skippedEw); Status(kb); }
-    if (extra) { snprintf(kb, sizeof kb, "  (%d files that are not the game's own left out)", extra); Status(kb); }
+    if (failed) { StatusError(TR("Some files could not be copied.")); return false; }
+    Status(TRF("  %d files copied.", done));
+    if (skippedEw) Status(TRF("  (%d of Eagle Watch's files left out of data: they are its own)", skippedEw));
+    if (extra) Status(TRF("  (%d files that are not the game's own left out)", extra));
     {
         std::set<std::string> have; for (auto& f : files) have.insert(Lower(f));
         int missing = 0; for (const char* f : kRainbowSixFiles) if (!have.count(f)) missing++;
-        if (missing) { snprintf(kb, sizeof kb, "  (%d of the game's own files are not in this copy of Rainbow Six)", missing); Status(kb); }
+        if (missing) Status(TRF("  (%d of the game's own files are not in this copy of Rainbow Six)", missing));
     }
     if (s_doMigrate) {
-        snprintf(kb, sizeof kb, "  saved campaigns migrated: %d (%d files)", (int)campaigns.size(), saves); Status(kb);
-    } else if (!IsFile(src + "data\\save\\dummy.sav")) Status("  (no data\\save\\dummy.sav in the source)");
-    if (s_doPlans) { snprintf(kb, sizeof kb, "  custom plans migrated: %d", plans); Status(kb); }
+        Status(TRF("  saved campaigns migrated: %d (%d files)", (int)campaigns.size(), saves));
+    } else if (!IsFile(src + "data\\save\\dummy.sav")) Status(TR("  (no data\\save\\dummy.sav in the source)"));
+    if (s_doPlans) Status(TRF("  custom plans migrated: %d", plans));
 
     RoomFilesAfterMaps(dst + "data\\map\\");
 
     // 3. music
-    Status("Copying music ...");
+    Status(TR("Copying music ..."));
     std::vector<std::string> mfiles, mdirs;
     if (IsDir(src + "MUSIC")) ListTree(src + "MUSIC\\", "", mfiles, mdirs);
     {   // the folder is "music", in lower case like the others; an earlier install's "MUSIC" is renamed
@@ -440,15 +441,15 @@ static bool Install() {
         if (!name.empty() && name != "music" && IsDir(dst + name)) {
             std::string tmp = dst + "music.renaming";
             if (Rename(dst + name, tmp) && Rename(tmp, dst + "music"))
-                Status("  the " + name + " folder is now called music");
+                Status(TRF("  the %s folder is now called music", name.c_str()));
         }
     }
     MakeDirs(dst + "music");
     if (!mfiles.empty()) {
         for (auto& d : mdirs) MakeDirs(dst + "music\\" + d);
         int ok = 0;
-        for (auto& f : mfiles) if (Copy(src + "MUSIC\\" + f, dst + "music\\" + f)) ok++; else StatusError("  could not copy music\\" + f);
-        snprintf(kb, sizeof kb, "  %d music files copied.", ok); Status(kb);
+        for (auto& f : mfiles) if (Copy(src + "MUSIC\\" + f, dst + "music\\" + f)) ok++; else StatusError(TRF("  could not copy %s", ("music\\" + f).c_str()));
+        Status(TRF("  %d music files copied.", ok));
         Remove(dst + "music\\PUT MUSIC TRACKS HERE.txt");
     } else {
         const char* note =
@@ -456,26 +457,26 @@ static bool Install() {
             "Name the files after the CD's audio tracks: Track02.ogg, Track03.ogg and so on\r\n"
             "(track 1 of the CD is the game's data). .ogg, .mp3, .flac and .wav all work.\r\n";
         WriteAll(dst + "music\\PUT MUSIC TRACKS HERE.txt", note, strlen(note));
-        Status("  no music in the source: made an empty music folder.");
+        Status(TR("  no music in the source: made an empty music folder."));
     }
 
     // 4. Constants.txt, into data
-    if (!Copy(constants, dst + "data\\Constants.txt")) { StatusError("Could not copy Constants.txt"); return false; }
-    Status("  Constants.txt copied to data.");
+    if (!Copy(constants, dst + "data\\Constants.txt")) { StatusError(TR("Could not copy Constants.txt")); return false; }
+    Status(TR("  Constants.txt copied to data."));
     if (H->copyVoiceCodec) {
         int n = 0;
         for (const char* f : { "VCT32150.dll", "MVoice.vxp" }) {
             std::string from = src + f;
             if (!IsFile(from)) continue;
-            if (Copy(from, dst + ActualName(from))) n++; else StatusError(std::string("  could not copy ") + f);
+            if (Copy(from, dst + ActualName(from))) n++; else StatusError(TRF("  could not copy %s", f));
         }
-        if (n == 2) Status("  The voice codec (VCT32150.dll, MVoice.vxp) copied.");
-        else Status("  (the voice codec, VCT32150.dll and MVoice.vxp, is not in the Rainbow Six folder: voice chat works without compression)");
+        if (n == 2) Status(TR("  The voice codec (VCT32150.dll, MVoice.vxp) copied."));
+        else Status(TR("  (the voice codec, VCT32150.dll and MVoice.vxp, is not in the Rainbow Six folder: voice chat works without compression)"));
     }
 
     // 5. Eagle Watch's files
     if (s_doEW) {
-        Status("Copying Eagle Watch (" + lang + ") ...");
+        Status(TRF("Copying Eagle Watch (%s) ...", lang.c_str()));
         std::string mpd = dst + "mpack\\";
         std::vector<std::string> list;
         for (const char* e : kEagleWatchFiles) {
@@ -494,14 +495,14 @@ static bool Install() {
             std::string g = SourceSpelling(ewData, f);
             size_t sl = g.find_last_of('\\');
             if (sl != std::string::npos) MakeDirs(mpd + g.substr(0, sl));
-            if (!Copy(from, mpd + g)) { bad++; StatusError("  could not copy " + g); }
+            if (!Copy(from, mpd + g)) { bad++; StatusError(TRF("  could not copy %s", g.c_str())); }
             else n++;
             if ((n + missing) % 25 == 0) Progress(n + missing, (int)list.size());
         }
         Progress((int)list.size(), (int)list.size());
-        if (bad) { StatusError("Some of Eagle Watch's files could not be copied."); return false; }
-        if (n < (int)list.size() / 2) { snprintf(kb, sizeof kb, "Only %d of Eagle Watch's %d files were found: is this the Eagle Watch CD?", n, (int)list.size()); StatusError(kb); return false; }
-        snprintf(kb, sizeof kb, "  %d Eagle Watch files copied to mpack%s.", n, missing ? " (some of the CD's optional files are not in this copy)" : ""); Status(kb);
+        if (bad) { StatusError(TR("Some of Eagle Watch's files could not be copied.")); return false; }
+        if (n < (int)list.size() / 2) { StatusError(TRF("Only %d of Eagle Watch's %d files were found: is this the Eagle Watch CD?", n, (int)list.size())); return false; }
+        Status(missing ? TRF("  %d Eagle Watch files copied to mpack (some of the CD's optional files are not in this copy).", n) : TRF("  %d Eagle Watch files copied to mpack.", n));
         RoomFilesAfterMaps(mpd + "map\\");
         // the player's Eagle Watch campaigns (save\<name>.mpc and its folder) and plans
         if (s_doEwSaves || s_doEwPlans) {
@@ -518,9 +519,9 @@ static bool Install() {
                     if (!in) continue;
                     size_t sl = f.find_last_of('\\');
                     MakeDirs(mpd + "save\\" + (sl != std::string::npos ? f.substr(0, sl) : ""));
-                    if (Copy(ewData + "save\\" + f, mpd + "save\\" + f)) sc++; else StatusError("  could not copy save\\" + f);
+                    if (Copy(ewData + "save\\" + f, mpd + "save\\" + f)) sc++; else StatusError(TRF("  could not copy %s", ("save\\" + f).c_str()));
                 }
-                snprintf(kb, sizeof kb, "  Eagle Watch campaigns migrated: %d (%d files)", (int)camps.size(), sc); Status(kb);
+                Status(TRF("  Eagle Watch campaigns migrated: %d (%d files)", (int)camps.size(), sc));
             }
             if (s_doEwPlans) {
                 std::vector<std::string> pf, pd;
@@ -531,9 +532,9 @@ static bool Install() {
                     std::string l = Lower(f);
                     if (l.find('\\') != std::string::npos || own.count("plan\\" + l) || own.count("*plan\\" + l)) continue;
                     if (!PlanForEagleWatch(ewData + "plan\\" + f)) continue;
-                    if (Copy(ewData + "plan\\" + f, mpd + "plan\\" + f)) pc++; else StatusError("  could not copy plan\\" + f);
+                    if (Copy(ewData + "plan\\" + f, mpd + "plan\\" + f)) pc++; else StatusError(TRF("  could not copy %s", ("plan\\" + f).c_str()));
                 }
-                snprintf(kb, sizeof kb, "  Eagle Watch custom plans migrated: %d", pc); Status(kb);
+                Status(TRF("  Eagle Watch custom plans migrated: %d", pc));
             }
         }
         MakeDirs(dst + "mods\\mpack");                           // (Sherman's, for Eagle Watch's alternative files)
@@ -545,8 +546,8 @@ static bool Install() {
 
     WriteLanguage(dst, src, lang);
     Status("");
-    Status("Sherman is installed in " + dst);
-    Status(s_doEW ? H->runTextEw : H->runText);
+    Status(TRF("Sherman is installed in %s", dst.c_str()));
+    Status(TR(s_doEW ? H->runTextEw : H->runText));
     return true;
 }
 
@@ -557,28 +558,28 @@ static bool Install() {
 static bool MakeDestination(const std::string& dst) {
     if (IsDir(dst)) return true;
     bool suggested = !s_defaultDst.empty() && Lower(dst) == Lower(Slash(FullPath(s_defaultDst)));
-    if (!suggested && !s_quiet) { StatusError("The folder " + dst + " does not exist. Choose an existing folder (Browse can make a new one)."); return false; }
-    if (!MakeDirs(dst)) { StatusError("Could not create " + dst); return false; }
-    Status("Created " + dst);
+    if (!suggested && !s_quiet) { StatusError(TRF("The folder %s does not exist. Choose an existing folder (Browse can make a new one).", dst.c_str())); return false; }
+    if (!MakeDirs(dst)) { StatusError(TRF("Could not create %s", dst.c_str())); return false; }
+    Status(TRF("Created %s", dst.c_str()));
     return true;
 }
 static bool InstallWithEwImage() {
     std::string image = s_ewDir.empty() ? std::string() : FullPath(s_ewDir);
     if (!s_doEW || image.empty() || !IsFile(image) || EagleWatchInstalledIn(Slash(FullPath(s_srcDir)))) return Install();
-    if (s_dstDir.empty()) { StatusError("Choose the folder to install Sherman in."); return false; }
-    if (!disc::IsImageName(image)) { StatusError(image + " is not a disc image (.cue, .bin or .iso). Choose the Eagle Watch CD, a copy of it, or its disc image."); return false; }
+    if (s_dstDir.empty()) { StatusError(TR("Choose the folder to install Sherman in.")); return false; }
+    if (!disc::IsImageName(image)) { StatusError(TRF("%s is not a disc image (.cue, .bin or .iso). Choose the Eagle Watch CD, a copy of it, or its disc image.", image.c_str())); return false; }
     std::string dst = Slash(FullPath(s_dstDir));
     if (!MakeDestination(dst)) return false;
     std::string tmp = dst + "Sherman setup - unpacked Eagle Watch disc";
     if (IsDir(tmp)) DeleteTree(tmp);                 // (left by a setup that was stopped)
-    if (!MakeDirs(tmp)) { StatusError("Could not create " + tmp); return false; }
-    Status("Copying Eagle Watch's files from the disc image " + image + " ...");
+    if (!MakeDirs(tmp)) { StatusError(TRF("Could not create %s", tmp.c_str())); return false; }
+    Status(TRF("Copying Eagle Watch's files from the disc image %s ...", image.c_str()));
     std::string err;
     bool ok = disc::Extract(image, tmp, [](int d, int t) { Progress(d, t); }, err);
-    if (!ok) StatusError("The disc image could not be read: " + err + ".");
-    else if (!EagleWatchMedia(tmp)) { StatusError("The disc image is not the Eagle Watch CD (no data folder and RainbowSixMP.exe on it)."); ok = false; }
+    if (!ok) StatusError(TRF("The disc image could not be read: %s.", err.c_str()));
+    else if (!EagleWatchMedia(tmp)) { StatusError(TR("The disc image is not the Eagle Watch CD (no data folder and RainbowSixMP.exe on it).")); ok = false; }
     else {
-        Status("  Copied.");
+        Status(TR("  Copied."));
         std::string keep = s_ewDir;
         s_ewDir = tmp;
         ok = Install();
@@ -595,19 +596,19 @@ static bool InstallWithEwImage() {
 static bool InstallFromSource() {
     std::string src = FullPath(s_srcDir);
     if (s_srcDir.empty() || !IsFile(src)) return InstallWithEwImage();
-    if (s_dstDir.empty()) { StatusError("Choose the folder to install Sherman in."); return false; }
-    if (!GogIsInstaller(src)) { StatusError(src + " is not the GOG installer of Rainbow Six. Choose the installer, or your Rainbow Six folder."); return false; }
+    if (s_dstDir.empty()) { StatusError(TR("Choose the folder to install Sherman in.")); return false; }
+    if (!GogIsInstaller(src)) { StatusError(TRF("%s is not the GOG installer of Rainbow Six. Choose the installer, or your Rainbow Six folder.", src.c_str())); return false; }
     std::string dst = Slash(FullPath(s_dstDir));
     if (!MakeDestination(dst)) return false;
     std::string tmp = dst + "Sherman setup - unpacked GOG files";
     if (IsDir(tmp)) DeleteTree(tmp);                 // (left by a setup that was stopped)
-    if (!MakeDirs(tmp)) { StatusError("Could not create " + tmp); return false; }
-    Status("Unpacking the game's files from " + src + " ...");
+    if (!MakeDirs(tmp)) { StatusError(TRF("Could not create %s", tmp.c_str())); return false; }
+    Status(TRF("Unpacking the game's files from %s ...", src.c_str()));
     std::string err;
     bool ok = GogExtract(src, tmp, [](int d, int t) { Progress(d, t); }, err);
-    if (!ok) StatusError("The GOG installer could not be read: " + err + ".");
+    if (!ok) StatusError(TRF("The GOG installer could not be read: %s.", err.c_str()));
     else {
-        Status("  Unpacked.");
+        Status(TR("  Unpacked."));
         std::string keep = s_srcDir;
         s_srcDir = tmp;
         ok = InstallWithEwImage();

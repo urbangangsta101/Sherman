@@ -297,6 +297,58 @@ float4 PSDim(QOut i) : SV_Target {
 }
 )HLSL";
 
+// Depth of field (renderer.cpp, [Display] DepthOfField): the 3D view blurred with distance, from
+// its picture (t0) and its depth buffer (t1, multisampled or not). Distances are the game's own
+// view-space ones: depth d gives A / (d * S + C) (Color.x, .z, .y). The focus is the nearest of a
+// few points at the middle of the view (the crosshair), so what is aimed at stays sharp, in the
+// scope's zoom too; the blur starts at the focus times Flags.w, never nearer than Color.w, and is
+// full Flags.y further on; Flags.x is the largest blur radius in pixels.
+static const char* kDofShader = R"HLSL(
+cbuffer QCB : register(b1) { float4 Dst; float4 Src; float4 Color; int4 Flags; };
+Texture2D Tex : register(t0);
+SamplerState Smp : register(s0);
+#ifdef DEPTH_MS
+Texture2DMS<float> Dep : register(t1);
+float RawDepth(int2 p) { return Dep.Load(p, 0); }
+#else
+Texture2D<float> Dep : register(t1);
+float RawDepth(int2 p) { return Dep.Load(int3(p, 0)); }
+#endif
+struct QOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+float ViewDepth(float2 uv, float2 size) {
+    int2 p = int2(clamp(uv * size, float2(0, 0), size - 1.0));
+    return Color.x / (RawDepth(p) * Color.z + Color.y);
+}
+float Radius(float z, float sharp) {
+    float t = saturate((z - sharp) / asfloat(Flags.y));
+    return t * t * (3.0 - 2.0 * t) * asfloat(Flags.x);
+}
+float4 PSDof(QOut i) : SV_Target {
+    float2 size; Tex.GetDimensions(size.x, size.y);
+    float2 c = (Src.xy + Src.zw) * 0.5;
+    float2 e = 3.0 / size;                  // (a few pixels round the crosshair's middle)
+    float f = ViewDepth(c, size);
+    f = min(f, ViewDepth(c + float2(e.x, 0.0), size));
+    f = min(f, ViewDepth(c - float2(e.x, 0.0), size));
+    f = min(f, ViewDepth(c + float2(0.0, e.y), size));
+    f = min(f, ViewDepth(c - float2(0.0, e.y), size));
+    float sharp = max(f * asfloat(Flags.w), Color.w);
+    float4 c0 = Tex.Sample(Smp, i.uv);
+    float r = Radius(ViewDepth(i.uv, size), sharp);
+    if (r < 0.5) return c0;
+    float2 px = 1.0 / size;
+    float3 sum = c0.rgb; float wsum = 1.0;
+    [loop] for (int k = 0; k < 24; k++) {
+        float a = k * 2.39996323;
+        float d = sqrt((k + 0.5) / 24.0) * r;
+        float2 uv = i.uv + float2(cos(a), sin(a)) * d * px;
+        float w = saturate(Radius(ViewDepth(uv, size), sharp) - d + 1.0);   // (sharper things in front don't spread)
+        sum += Tex.Sample(Smp, uv).rgb * w; wsum += w;
+    }
+    return float4(sum / wsum, c0.a);
+}
+)HLSL";
+
 typedef HRESULT(WINAPI* PFN_D3DCompile)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*,
                                          LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
 static PFN_D3DCompile s_compile = nullptr;
@@ -318,6 +370,7 @@ static const ShaderDef kShaderDefs[] = {
     { &kMainShader, "VSMain", "vs_4_0", "FLAT" },   { &kMainShader, "PSMain", "ps_4_0", "FLAT" },
     { &kQuadShader, "VSQuad", "vs_4_0", nullptr },  { &kQuadShader, "PSBlit", "ps_4_0", nullptr },
     { &kQuadShader, "PSFill", "ps_4_0", nullptr },  { &kQuadShader, "PSDim", "ps_4_0", nullptr },
+    { &kDofShader, "PSDof", "ps_4_1", "DEPTH_MS" },  { &kDofShader, "PSDof", "ps_4_0", "DEPTH_SS" },
 };
 static const int kShaderDefCount = sizeof kShaderDefs / sizeof kShaderDefs[0];
 static std::string ShaderKey(const ShaderDef& d) { return std::string(d.entry) + "_" + (d.define ? d.define : "X"); }
@@ -395,6 +448,7 @@ struct DxTex {
 struct DxDepth {
     ID3D11Texture2D* tex = nullptr;
     ID3D11DepthStencilView* dsv = nullptr;
+    ID3D11ShaderResourceView* srv = nullptr;  // (readable: the depth of field reads it)
     int w = 0, h = 0, samples = 1;
 };
 inline DxTex* T(gpu::Tex* t) { return (DxTex*)t; }
@@ -414,6 +468,7 @@ ID3D11VertexShader* s_quadVS = nullptr;
 ID3D11PixelShader* s_blitPS = nullptr;
 ID3D11PixelShader* s_fillPS = nullptr;
 ID3D11PixelShader* s_dimPS = nullptr;
+ID3D11PixelShader* s_dofPS[2] = {};           // [multisampled depth]
 ID3D11Buffer* s_cb[2] = {};                   // the constants: b0 (main programs), b1 (quads)
 UINT s_cbSize[2] = {};
 ID3D11Buffer* s_vb = nullptr; UINT s_vbSize = 0, s_vbPos = 0;
@@ -454,6 +509,8 @@ bool CreateShaders() {
     s_dev->CreatePixelShader(code[5].data(), code[5].size(), nullptr, &s_blitPS);
     s_dev->CreatePixelShader(code[6].data(), code[6].size(), nullptr, &s_fillPS);
     if (!code[7].empty()) s_dev->CreatePixelShader(code[7].data(), code[7].size(), nullptr, &s_dimPS);
+    if (!code[8].empty()) s_dev->CreatePixelShader(code[8].data(), code[8].size(), nullptr, &s_dofPS[1]);
+    if (!code[9].empty()) s_dev->CreatePixelShader(code[9].data(), code[9].size(), nullptr, &s_dofPS[0]);
     if (!s_vs[0] || !s_ps[0] || !s_quadVS || !s_blitPS || !s_fillPS) { Log("ERROR: shader creation failed"); return false; }
     return true;
 }
@@ -827,20 +884,39 @@ Tex* TexMipmapped(Tex* srcp, Tex* mipsp) {
     s_ctx->GenerateMips(mips->srv);
     return (Tex*)mips;
 }
-Depth* DepthCreate(int w, int h, int samples) {
+Depth* DepthCreate(int w, int h, int samples, bool readable) {
     DxDepth* d = new DxDepth;
     D3D11_TEXTURE2D_DESC td = {};
     td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1;
     td.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; td.SampleDesc.Count = samples > 1 ? samples : 1;
     td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_DEPTH_STENCIL;
     d->samples = td.SampleDesc.Count;
-    if (FAILED(s_dev->CreateTexture2D(&td, nullptr, &d->tex))) { delete d; return nullptr; }
-    s_dev->CreateDepthStencilView(d->tex, nullptr, &d->dsv);
+    // readable (the depth of field): the same depth buffer, typeless so it can be read as well;
+    // if the graphics card can't, the ordinary one (and no depth of field)
+    if (readable && s_dofPS[d->samples > 1 ? 1 : 0]) {
+        D3D11_TEXTURE2D_DESC rd = td;
+        rd.Format = DXGI_FORMAT_R24G8_TYPELESS; rd.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+        if (SUCCEEDED(s_dev->CreateTexture2D(&rd, nullptr, &d->tex))) {
+            D3D11_DEPTH_STENCIL_VIEW_DESC dv = {};
+            dv.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+            dv.ViewDimension = d->samples > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+            D3D11_SHADER_RESOURCE_VIEW_DESC sv = {};
+            sv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+            sv.ViewDimension = d->samples > 1 ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
+            sv.Texture2D.MipLevels = 1;
+            if (FAILED(s_dev->CreateDepthStencilView(d->tex, &dv, &d->dsv)) || FAILED(s_dev->CreateShaderResourceView(d->tex, &sv, &d->srv))) {
+                SafeRelease(d->srv); SafeRelease(d->dsv); SafeRelease(d->tex);
+            }
+        }
+        if (!d->tex) Log("depth of field: the graphics card can't read the depth buffer");
+    }
+    if (!d->tex && FAILED(s_dev->CreateTexture2D(&td, nullptr, &d->tex))) { delete d; return nullptr; }
+    if (!d->dsv) s_dev->CreateDepthStencilView(d->tex, nullptr, &d->dsv);
     s_ctx->ClearDepthStencilView(d->dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
     d->w = w; d->h = h;
     return (Depth*)d;
 }
-void DepthDestroy(Depth* dp) { DxDepth* d = D(dp); if (!d) return; SafeRelease(d->dsv); SafeRelease(d->tex); delete d; }
+void DepthDestroy(Depth* dp) { DxDepth* d = D(dp); if (!d) return; SafeRelease(d->srv); SafeRelease(d->dsv); SafeRelease(d->tex); delete d; }
 
 void SetTarget(Tex* rtp, Depth* dsp) {
     DxTex* rt = T(rtp); DxDepth* ds = D(dsp);
@@ -901,21 +977,29 @@ void DrawQuad(const DrawCall& s) {
     SetBlend(s.blend);
     s_ctx->RSSetState(GetRaster(s.raster));
     s_ctx->OMSetDepthStencilState(GetDepth(s.depth), 0);
-    ID3D11PixelShader* ps = s.prog == Program::Fill ? s_fillPS : s.prog == Program::Dim ? s_dimPS : s_blitPS;
+    DxDepth* dd = s.prog == Program::Dof ? D(s.depthTex) : nullptr;
+    if (s.prog == Program::Dof && (!dd || !dd->srv)) return;
+    ID3D11PixelShader* ps = s.prog == Program::Fill ? s_fillPS : s.prog == Program::Dim ? s_dimPS
+                          : s.prog == Program::Dof ? s_dofPS[dd->samples > 1 ? 1 : 0] : s_blitPS;
     if (!ps) return;
     s_ctx->PSSetShader(ps, nullptr, 0);
-    if (s.prog == Program::Blit) {
-        ID3D11ShaderResourceView* srv = s.tex ? T(s.tex)->srv : s_whiteSRV;
-        s_ctx->PSSetShaderResources(0, 1, &srv);
+    bool textured = s.prog == Program::Blit || s.prog == Program::Dof;
+    if (textured) {
+        ID3D11ShaderResourceView* srv[2] = { s.tex ? T(s.tex)->srv : s_whiteSRV, dd ? dd->srv : nullptr };
+        s_ctx->PSSetShaderResources(0, dd ? 2 : 1, srv);
         ID3D11SamplerState* smp = GetSampler(s.sampler);
         s_ctx->PSSetSamplers(0, 1, &smp);
     }
     SetViewScissor(s.vp, s.scissor);
     s_ctx->Draw(4, 0);
-    if (s.prog == Program::Blit) { ID3D11ShaderResourceView* nullSRV = nullptr; s_ctx->PSSetShaderResources(0, 1, &nullSRV); }
+    if (textured) { ID3D11ShaderResourceView* nullSRV[2] = {}; s_ctx->PSSetShaderResources(0, dd ? 2 : 1, nullSRV); }
 }
 
-bool HasProgram(Program p) { return p != Program::Dim || s_dimPS != nullptr; }
+bool HasProgram(Program p) {
+    if (p == Program::Dim) return s_dimPS != nullptr;
+    if (p == Program::Dof) return s_dofPS[0] != nullptr;
+    return true;
+}
 void ScreenSize(int& w, int& h) { w = s_swapW; h = s_swapH; }
 bool ScreenResize(int w, int h) {
     SafeRelease(s_backRTV);

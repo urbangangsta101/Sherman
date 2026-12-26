@@ -88,7 +88,7 @@ public:
     bool Ready() const { return gpu::Ready(); }
 
     bool CreateTex(GpuTex& t, int w, int h, bool renderTarget);
-    bool CreateDepth(GpuDepth& d, int w, int h, int samples = 1);
+    bool CreateDepth(GpuDepth& d, int w, int h, int samples = 1, bool readable = false);
     void Upload(GpuTex& t, const uint32_t* rgba, int pitchPixels);
     bool Readback(GpuTex& t, std::vector<uint32_t>& out);   // out = w*h RGBA8
     bool ReadbackRect(GpuTex& t, const RECT& r, std::vector<uint32_t>& out);   // out = rect w*h RGBA8
@@ -175,6 +175,11 @@ private:
 
     int m_statReadbacks = 0, m_statUploads = 0;
     GpuTex m_scene; GpuDepth m_sceneDepth;
+    // depth of field ([Display] DepthOfField): the 3D view's projection, seen while it was drawn
+    // this frame (P._33, P._43 and P._22, each / P._34; the viewport's z range), and the blurred picture
+    float m_dofP[3] = {}, m_dofZ[2] = { 0, 1 }, m_dofFov1 = 0; bool m_dofSeen = false;   // m_dofFov1: P._22 / P._34 of the widest view seen (not zoomed)
+    GpuTex m_dofTex;
+    GpuTex* DepthOfField(GpuTex* scene);
     int m_sceneSamples = 1;
     bool m_sceneDirty = false;
     int m_mainVH = 360;

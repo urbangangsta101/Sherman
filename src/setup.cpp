@@ -1,4 +1,4 @@
-// Sherman-vX.XX-Windows-x86_64.exe (Sherman setup) - installs Sherman from an existing Rainbow Six (v1.04) folder.
+// Sherman-vX.XX-Windows-x86.exe (Sherman setup) - installs Sherman from an existing Rainbow Six (v1.04) folder.
 //
 // Asks for the Rainbow Six folder (source) and where Sherman should go (destination), then:
 //   - writes Sherman.exe there, with the game's code and data from the source's RainbowSix.exe
@@ -25,7 +25,7 @@
 //     language of the Rainbow Six folder is taken from the CD (English and French share one
 //     program; German has its own).
 //
-// Also usable without the window: Sherman-vX.XX-Windows-x86_64.exe --source <folder> --dest <folder>
+// Also usable without the window: Sherman-vX.XX-Windows-x86.exe --source <folder> --dest <folder>
 //   [--migrate] [--plans] [--eaglewatch [<Eagle Watch CD folder, or its disc image>]] [--ewmigrate] [--ewplans]
 //   [--language english|french|german]
 #include <windows.h>
@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <cstring>
 #include "setup_core.h"
+#include "lang.h"
 #include <set>
 #include <math.h>
 
@@ -66,6 +67,19 @@ static std::string s_log;
 
 // ------------------------------------------------------------------ small helpers
 using namespace sfs;
+// Text shown in the window: translated (lang.h: the computer's language) and in the system's code
+// page, which holds every French and German letter on a French or German Windows (and an English
+// one): the window keeps Windows' 8-bit text functions
+static std::string Ui(const std::string& utf8) {
+    if (utf8.empty()) return utf8;
+    int n = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
+    std::wstring w(n, L'\0'); MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, &w[0], n);
+    int m = WideCharToMultiByte(CP_ACP, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string a(m, '\0'); WideCharToMultiByte(CP_ACP, 0, w.c_str(), -1, &a[0], m, nullptr, nullptr);
+    if (!a.empty() && a.back() == '\0') a.pop_back();
+    return a;
+}
+static void SetUi(HWND h, const char* english) { SetWindowTextA(h, Ui(TR(english)).c_str()); }
 #define kLanguages kSetupLanguages
 #define EagleWatchInstalledIn SetupEagleWatchInstalledIn
 #define EagleWatchMedia SetupEagleWatchMedia
@@ -105,11 +119,11 @@ static bool MakeShortcut(const std::string& lnk, const std::string& target, cons
 static bool WriteProgram(const std::string& dst, const std::vector<uint8_t>& tail) {
     HRSRC r = FindResourceA(nullptr, "RUNTIME", MAKEINTRESOURCEA(10));
     HGLOBAL g = r ? LoadResource(nullptr, r) : nullptr;
-    if (!g) { StatusError("This setup program is damaged (Sherman is missing from it)."); return false; }
+    if (!g) { StatusError(TR("This setup program is damaged (Sherman is missing from it).")); return false; }
     const uint8_t* rt = (const uint8_t*)LockResource(g);
     std::vector<uint8_t> out(rt, rt + SizeofResource(nullptr, r));
     out.insert(out.end(), tail.begin(), tail.end());                // the game, after Sherman's own program
-    if (!WriteAll(dst + "Sherman.exe", out.data(), out.size())) { StatusError("Could not write " + dst + "Sherman.exe (is Sherman running?)"); return false; }
+    if (!WriteAll(dst + "Sherman.exe", out.data(), out.size())) { StatusError(TRF("Could not write %s (is Sherman running?)", (dst + "Sherman.exe").c_str())); return false; }
     return true;
 }
 static bool WriteLibraries(const std::string& dst) {
@@ -119,15 +133,15 @@ static bool WriteLibraries(const std::string& dst) {
     for (auto& e : kFF) {
         HRSRC fr = FindResourceA(nullptr, e[0], MAKEINTRESOURCEA(10));
         HGLOBAL fg = fr ? LoadResource(nullptr, fr) : nullptr;
-        if (!fg) { StatusError("This setup program is damaged (FFmpeg is missing from it)."); return false; }
-        if (!WriteAll(dst + e[1], LockResource(fg), SizeofResource(nullptr, fr))) { StatusError(std::string("Could not write ") + dst + e[1]); return false; }
+        if (!fg) { StatusError(TR("This setup program is damaged (FFmpeg is missing from it).")); return false; }
+        if (!WriteAll(dst + e[1], LockResource(fg), SizeofResource(nullptr, fr))) { StatusError(TRF("Could not write %s", (dst + e[1]).c_str())); return false; }
     }
-    Status("  FFmpeg film decoder written (avcodec, avformat, avutil, swscale, swresample).");
+    Status(TR("  FFmpeg film decoder written (avcodec, avformat, avutil, swscale, swresample)."));
     return true;
 }
 static std::string MakeLaunchers(const std::string& dst, bool ew) {
     if (ew && MakeShortcut(dst + "Eagle Watch.lnk", dst + "Sherman.exe", "-missionpack", dst, "Tom Clancy's Rainbow Six: Eagle Watch (Sherman)"))
-        return "  Made the \"Eagle Watch\" shortcut (Sherman.exe -missionpack).";
+        return TR("  Made the \"Eagle Watch\" shortcut (Sherman.exe -missionpack).");
     return "";
 }
 // TinyCC (LGPL 2.1, a program of its own: run, not linked in) from the setup's resources
@@ -154,7 +168,7 @@ static bool RunCompiler(const std::string& work, const std::vector<std::string>&
     BOOL ok = CreateProcessA((work + "tcc.exe").c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
                              nullptr, work.c_str(), &si, &pi);
     CloseHandle(wr);
-    if (!ok) { CloseHandle(rd); output = "it could not be started"; return false; }
+    if (!ok) { CloseHandle(rd); output = TR("it could not be started"); return false; }
     char buf[4096]; DWORD n;
     while (ReadFile(rd, buf, sizeof buf, &n, nullptr) && n) if (output.size() < 65536) output.append(buf, n);
     CloseHandle(rd);
@@ -192,7 +206,7 @@ static const COLORREF kBg = RGB(45, 45, 48), kField = RGB(32, 32, 35), kFieldOff
     kFrame = RGB(110, 110, 116), kFrameOff = RGB(70, 70, 75), kGroupFrame = RGB(82, 82, 88), kAccent = RGB(0, 120, 215),
     kTextOn = RGB(240, 240, 240), kTextOff = RGB(130, 130, 135), kFace = RGB(64, 64, 69), kFaceHot = RGB(78, 78, 84),
     kFaceDown = RGB(0, 84, 153), kFaceOff = RGB(52, 52, 56), kFaceFrame = RGB(100, 100, 106), kTickFrame = RGB(160, 160, 165),
-    kTextError = RGB(255, 110, 110), kTextDone = RGB(110, 210, 110);
+    kTextError = RGB(255, 110, 110), kTextDone = RGB(100, 145, 60);   // (done: a military green)
 static HBRUSH s_bgBrush, s_fieldBrush, s_fieldOffBrush;
 static void FillC(HDC dc, const RECT& r, COLORREF c) { SetDCBrushColor(dc, c); FillRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH)); }
 static void FrameC(HDC dc, const RECT& r, COLORREF c) { SetDCBrushColor(dc, c); FrameRect(dc, &r, (HBRUSH)GetStockObject(DC_BRUSH)); }
@@ -427,7 +441,7 @@ static void Browse(HWND edit, const char* title) {
     if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileOpenDialog, (void**)&d))) {
         DWORD opt = 0; d->GetOptions(&opt);
         d->SetOptions(opt | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
-        wchar_t wt[512]; MultiByteToWideChar(CP_ACP, 0, title, -1, wt, 512);
+        wchar_t wt[512]; MultiByteToWideChar(CP_UTF8, 0, TR(title), -1, wt, 512);
         d->SetTitle(wt);
         std::string cur = GetText(edit);
         if (!cur.empty() && IsDir(cur)) {
@@ -452,7 +466,8 @@ static void Browse(HWND edit, const char* title) {
         return;                                  // (shown: chosen, or cancelled)
     }
     BROWSEINFOA bi = {};
-    bi.hwndOwner = s_wnd; bi.lpszTitle = title; bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    std::string at = Ui(TR(title));
+    bi.hwndOwner = s_wnd; bi.lpszTitle = at.c_str(); bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     LPITEMIDLIST pidl = SHBrowseForFolderA(&bi);
     if (!pidl) return;
     char path[MAX_PATH] = {};
@@ -476,9 +491,9 @@ static void UpdateEagleWatch(bool srcChanged) {
     if (srcChanged) {
         // the Rainbow Six section's line: what the box holds
         int kind = src.empty() ? 0 : SetupRainbowSixKind(src);
-        SetWindowTextA(s_r6Note, kind == 1 ? "Rainbow Six v1.04 found." : kind == 2 ? "Rainbow Six v1.04 GOG installer found." :
-                                 kind == 3 ? "This RainbowSix.exe cannot be used (it must be the unprotected v1.04)." :
-                                 "Rainbow Six folder (with RainbowSix.exe), or the GOG installer of Rainbow Six:");
+        SetUi(s_r6Note, kind == 1 ? "Rainbow Six v1.04 found." : kind == 2 ? "Rainbow Six v1.04 GOG installer found." :
+                        kind == 3 ? "This RainbowSix.exe cannot be used (it must be the unprotected v1.04)." :
+                        "Rainbow Six folder (with RainbowSix.exe), or the GOG installer of Rainbow Six:");
         bool have[3]; SetupRainbowSixLanguages(src, have);
         int ewLanguages = 3;
         std::string l = src.empty() ? std::string() : found ? DetectEwLanguage(src, &ewLanguages) : DetectLanguage(src);
@@ -491,19 +506,20 @@ static void UpdateEagleWatch(bool srcChanged) {
         for (int i = 0; i < 3; i++) if (have[i]) {
             if (l == kLanguages[i]) sel = s_langCount;
             s_langOf[s_langCount++] = i;
-            SendMessageA(s_ewLang, CB_ADDSTRING, 0, (LPARAM)kNames[i]);
+            std::string name = Ui(TR(kNames[i]));
+            SendMessageA(s_ewLang, CB_ADDSTRING, 0, (LPARAM)name.c_str());
         }
         if (s_langCount) SendMessageA(s_ewLang, CB_SETCURSEL, sel, 0);
     }
     Enable(s_ewLang, s_langCount > 0); Enable(s_ewLangLabel, s_langCount > 0);   // (greyed only with no game found)
     if (found) {
-        SetWindowTextA(s_ewNote, "Eagle Watch found in the Rainbow Six folder.");
+        SetUi(s_ewNote, "Eagle Watch found in the Rainbow Six folder.");
         Enable(s_ewSrc, FALSE); Enable(s_ewBrowse, FALSE); Enable(s_ewImage, FALSE);
         Enable(s_ew, TRUE);
         if (!s_ewWasFound) SendMessageA(s_ew, BM_SETCHECK, BST_CHECKED, 0);
     } else {
         bool folder = EagleWatchMedia(GetText(s_ewSrc)), image = !folder && EagleWatchImage(GetText(s_ewSrc)), media = folder || image;
-        SetWindowTextA(s_ewNote, folder ? "Eagle Watch CD found." : image ? "Eagle Watch disc image found." : "Eagle Watch CD, a copy of it, or a disc image:");
+        SetUi(s_ewNote, folder ? "Eagle Watch CD found." : image ? "Eagle Watch disc image found." : "Eagle Watch CD, a copy of it, or a disc image:");
         Enable(s_ewSrc, TRUE); Enable(s_ewBrowse, TRUE); Enable(s_ewImage, TRUE);
         Enable(s_ew, media);
         if (media && !s_ewWasMedia) SendMessageA(s_ew, BM_SETCHECK, BST_CHECKED, 0);
@@ -525,7 +541,7 @@ static void UpdateEagleWatch(bool srcChanged) {
 // BGRA, drawn over the window's own background in its top-left part
 static HBITMAP s_art = nullptr;
 static int s_artW = 0, s_artH = 0;
-static const int kArtBottom = 438;               // (the picture ends where the Eagle Watch section does)
+static const int kArtBottom = 398;               // (the picture ends where the language box does; its top level with the first box's)
 static const int kArtLeft = 16;                  // (its left edge in line with the message box's)
 static void LoadArt() {
     HRSRC r = FindResourceA(nullptr, "ARTWORK", MAKEINTRESOURCEA(10));   // RT_RCDATA
@@ -593,7 +609,7 @@ static void AppendStatus(const std::string& line, bool error) {
         cf.crTextColor = error ? kTextError : kTextOn;
         SendMessageA(s_status, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
     }
-    std::string t = line + "\r\n";
+    std::string t = Ui(line) + "\r\n";
     SendMessageA(s_status, EM_REPLACESEL, FALSE, (LPARAM)t.c_str());
     // (the box keeps its newest line in view: EM_SCROLLCARET alone does nothing in a rich edit
     // box that doesn't have the focus)
@@ -609,7 +625,7 @@ static void AppendDone(const char* text) {
     cf.dwMask = CFM_COLOR | CFM_BOLD | CFM_SIZE;
     cf.dwEffects = CFE_BOLD; cf.crTextColor = kTextDone; cf.yHeight = 16 * 20;   // (16 points)
     SendMessageA(s_status, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
-    std::string t = std::string("\r\n") + text;
+    std::string t = std::string("\r\n") + Ui(TR(text));
     SendMessageA(s_status, EM_REPLACESEL, FALSE, (LPARAM)t.c_str());
     SendMessageA(s_status, EM_SCROLLCARET, 0, 0);
     SendMessageA(s_status, WM_VSCROLL, SB_BOTTOM, 0);
@@ -656,8 +672,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             char path[MAX_PATH] = {};
             OPENFILENAMEA of = { sizeof of };
             of.hwndOwner = h; of.lpstrFile = path; of.nMaxFile = MAX_PATH;
-            of.lpstrFilter = "Disc images (*.cue, *.bin, *.iso)\0*.cue;*.bin;*.img;*.iso\0All files (*.*)\0*.*\0";
-            of.lpstrTitle = "Choose the disc image of the Eagle Watch CD (its .cue, or a .bin or .iso)";
+            std::string filter = Ui(TR("Disc images (*.cue, *.bin, *.iso)")) + '\0' + "*.cue;*.bin;*.img;*.iso" + '\0' + Ui(TR("All files (*.*)")) + '\0' + "*.*" + '\0';
+            std::string title = Ui(TR("Choose the disc image of the Eagle Watch CD (its .cue, or a .bin or .iso)"));
+            of.lpstrFilter = filter.c_str(); of.lpstrTitle = title.c_str();
             of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
             if (GetOpenFileNameA(&of)) SetWindowTextA(s_ewSrc, path);
             return 0;
@@ -667,8 +684,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             char path[MAX_PATH] = {};
             OPENFILENAMEA of = { sizeof of };
             of.hwndOwner = h; of.lpstrFile = path; of.nMaxFile = MAX_PATH;
-            of.lpstrFilter = "GOG installer (setup_*.exe)\0setup_*.exe\0Programs (*.exe)\0*.exe\0";
-            of.lpstrTitle = "Choose the GOG installer of Rainbow Six (setup_tom_clancys_rainbow_six_....exe)";
+            std::string filter = Ui(TR("GOG installer (setup_*.exe)")) + '\0' + "setup_*.exe" + '\0' + Ui(TR("Programs (*.exe)")) + '\0' + "*.exe" + '\0';
+            std::string title = Ui(TR("Choose the GOG installer of Rainbow Six (setup_tom_clancys_rainbow_six_....exe)"));
+            of.lpstrFilter = filter.c_str(); of.lpstrTitle = title.c_str();
             of.Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
             if (GetOpenFileNameA(&of)) SetWindowTextA(s_src, path);
             return 0;
@@ -719,7 +737,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         s_installed = wp != 0;
         if (wp) {
             // installed: nothing more to do here but close (Build stays greyed out, the fields too)
-            SetWindowTextA(s_cancel, "Close"); SetFocus(s_cancel);
+            SetUi(s_cancel, "Close"); SetFocus(s_cancel);
             Enable(GetDlgItem(h, ID_SRCB), FALSE); Enable(GetDlgItem(h, ID_SRCI), FALSE); Enable(GetDlgItem(h, ID_DSTB), FALSE);
             Enable(s_ew, FALSE); Enable(s_ewSrc, FALSE); Enable(s_ewBrowse, FALSE); Enable(s_ewImage, FALSE);
             Enable(s_ewLang, FALSE); Enable(s_ewLangLabel, FALSE);
@@ -729,7 +747,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             // failed: change something and try again; the button stays Cancel
             Enable(s_ok, TRUE); Enable(s_src, TRUE); Enable(s_dst, TRUE); Enable(s_migrate, TRUE); Enable(s_plans, TRUE);
             s_ewWasFound = false; s_ewWasMedia = false; UpdateEagleWatch(false);
-            SetWindowTextA(s_cancel, "Cancel");
+            SetUi(s_cancel, "Cancel");
         }
         // (a failure: the box above shows why, in red)
         if (wp) AppendDone("Installation complete!");
@@ -753,7 +771,8 @@ static HWND Ctl(const char* cls, const char* text, DWORD style, int x, int y, in
     // (a button or tick box: drawn by the setup, in the dark style)
     bool button = strcmp(cls, "BUTTON") == 0, tick = button && (style & 0xF) == BS_AUTOCHECKBOX;
     if (button) style = (style & ~(DWORD)0xF) | BS_OWNERDRAW;
-    HWND c = CreateWindowExA(ex, cls, text, WS_CHILD | WS_VISIBLE | style, x, y, w, hgt, s_wnd, (HMENU)(intptr_t)id, GetModuleHandleA(nullptr), nullptr);
+    std::string caption = Ui(TR(text));           // (a caption: translated)
+    HWND c = CreateWindowExA(ex, cls, caption.c_str(), WS_CHILD | WS_VISIBLE | style, x, y, w, hgt, s_wnd, (HMENU)(intptr_t)id, GetModuleHandleA(nullptr), nullptr);
     SendMessageA(c, WM_SETFONT, (WPARAM)font, TRUE);
     if (button && c) {
         WNDPROC old = (WNDPROC)SetWindowLongPtrA(c, GWLP_WNDPROC, (LONG_PTR)ButtonProc);
@@ -786,6 +805,7 @@ static std::vector<std::string> SplitArgs() {
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     auto args = SplitArgs();
+    std::string uiLanguage = lang::SystemLanguage();     // (the setup's own text: the computer's language)
     for (size_t i = 0; i < args.size(); i++) {
         if (args[i] == "--source" && i + 1 < args.size()) s_srcDir = args[++i];
         else if (args[i] == "--dest" && i + 1 < args.size()) s_dstDir = args[++i];
@@ -795,7 +815,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
         else if (args[i] == "--ewplans") s_doEwPlans = true;
         else if (args[i] == "--eaglewatch") { s_doEW = true; if (i + 1 < args.size() && args[i + 1].compare(0, 2, "--") != 0) s_ewDir = args[++i]; }
         else if (args[i] == "--language" && i + 1 < args.size()) s_language = Lower(args[++i]);
+        else if (args[i] == "--ui-language" && i + 1 < args.size()) uiLanguage = args[++i];
     }
+    lang::Set(uiLanguage);
     if (!s_srcDir.empty() && !s_dstDir.empty()) {          // no window
         s_quiet = true;
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -822,7 +844,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     RECT rc = { 0, 0, kWidth, kHeight };
     DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
     AdjustWindowRect(&rc, style, FALSE);
-    std::string title = std::string(kTitle) + " " + SHERMAN_VERSION;
+    std::string title = Ui(TR(kTitle)) + " " + SHERMAN_VERSION;
     s_wnd = CreateWindowA("ShermanSetup", title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);
     DarkTitleBar(s_wnd);
     NONCLIENTMETRICSA ncm = { sizeof ncm };
@@ -833,10 +855,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     LOGFONTA tl = ncm.lfMessageFont;
     tl.lfHeight = -19; tl.lfWeight = FW_SEMIBOLD; tl.lfQuality = CLEARTYPE_QUALITY;
     HFONT titleFont = CreateFontIndirectA(&tl);
-    Ctl("STATIC", "Builds Sherman from your own copy of Tom Clancy's Rainbow Six (v1.04), and if you have it, "
-                  "its mission pack Eagle Watch. Your game folders are not changed.", 0, L, 10, R - L, 34, 0, font);
     // where to install
-    int y = 50;
+    int y = 10;
     Group(L, y, R - L, 64);
     Ctl("STATIC", "Install Sherman in:", 0, IL, y + 12, IR - IL, 18, 0, font);
     s_dst = FieldCtl(IL, y + 32, IR - 100 - IL, 24, ID_DST, font);
@@ -844,7 +864,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     // Rainbow Six
     // (laid out as the Eagle Watch section: what was found, the folder or the installer, the
     // migrate boxes)
-    y = 122;
+    y = 82;
     Group(L, y, R - L, 130);
     Ctl("STATIC", "Tom Clancy's Rainbow Six v1.04", SS_CENTER, IL, y + 10, IR - IL, 28, 0, titleFont);
     s_r6Note = Ctl("STATIC", "Rainbow Six folder (with RainbowSix.exe), or the GOG installer of Rainbow Six:", 0, IL, y + 45, IR - IL, 18, ID_R6NOTE, font);
@@ -855,7 +875,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     s_plans = Ctl("BUTTON", "Migrate custom plans", BS_AUTOCHECKBOX | WS_TABSTOP, IL + (IR - IL) / 2, y + 98, (IR - IL) / 2, 22, ID_PLANS, font);
     // Eagle Watch: found in the Rainbow Six folder, or from its CD (the tick box on the right,
     // after what was found)
-    y = 260;
+    y = 220;
     Group(L, y, R - L, 130);
     Ctl("STATIC", "Mission Pack: Eagle Watch (Optional)", SS_CENTER, IL, y + 10, IR - IL, 28, 0, titleFont);
     s_ewNote = Ctl("STATIC", "", 0, IL, y + 45, IR - 180 - IL, 18, ID_EWNOTE, font);
@@ -867,7 +887,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     s_ewSaves = Ctl("BUTTON", "Migrate saved campaigns", BS_AUTOCHECKBOX | WS_TABSTOP, IL, y + 98, (IR - IL) / 2 - 8, 22, ID_EWSAVES, font);
     s_ewPlans = Ctl("BUTTON", "Migrate custom plans", BS_AUTOCHECKBOX | WS_TABSTOP, IL + (IR - IL) / 2, y + 98, (IR - IL) / 2, 22, ID_EWPLANS, font);
     // the language, for both games: its own thin box, under Eagle Watch's (down to where the picture ends)
-    y = 398;
+    y = 358;
     Group(L, y, R - L, kStatusTop - 8 - y);
     s_ewLangLabel = Ctl("STATIC", "Available Languages:", SS_RIGHT, IR - 290, y + 14, 162, 18, ID_EWLANGL, font);
     s_ewLang = Ctl("COMBOBOX", "", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, IR - 120, y + 11, 120, 120, ID_EWLANG, font);
@@ -909,13 +929,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     // the suggested destination: a Sherman folder beside the setup (made when Build is pressed)
     s_defaultDst = here + "Sherman";
     SetWindowTextA(s_dst, s_defaultDst.c_str());
-    // until Build is pressed, the box below says what the setup needs
-    s_log = "Sherman needs an unprotected v1.04 RainbowSix.exe, such as the one in the GOG version of the game. "
-            "It can also install straight from the GOG installer (setup_tom_clancys_rainbow_six_....exe): choose it with Installer....\r\n\r\n"
-            "It will not work with the SafeDisc-protected RainbowSix.exe installed by the official v1.04 patch, "
-            "or with the v1.00 RainbowSix.exe from the retail CD.\r\n\r\n"
-            "Choose your Rainbow Six folder (or the GOG installer) and where to install Sherman, then click Build.";
-    SetWindowTextA(s_status, s_log.c_str());
+    // until Build is pressed, the box below says what the setup does and what it needs
+    s_log = std::string(TR("Builds Sherman from your own copy of Tom Clancy's Rainbow Six (v1.04), and if you have it, "
+                           "its mission pack Eagle Watch. Your game folders are not changed.")) + "\r\n\r\n" +
+            TR("Sherman needs an unprotected v1.04 RainbowSix.exe, such as the one in the GOG version of the game. "
+               "It can also install straight from the GOG installer (setup_tom_clancys_rainbow_six_....exe): choose it with Installer....") + "\r\n\r\n" +
+            TR("It will not work with the SafeDisc-protected RainbowSix.exe installed by the official v1.04 patch, "
+               "or with the v1.00 RainbowSix.exe from the retail CD.") + "\r\n\r\n" +
+            TR("Choose your Rainbow Six folder (or the GOG installer) and where to install Sherman, then click Build.");
+    SetWindowTextA(s_status, Ui(s_log).c_str());
     if (!s_srcDir.empty()) SetWindowTextA(s_src, s_srcDir.c_str());
     if (!s_dstDir.empty()) SetWindowTextA(s_dst, s_dstDir.c_str());
     if (s_doMigrate) SendMessageA(s_migrate, BM_SETCHECK, BST_CHECKED, 0);

@@ -25,6 +25,8 @@ static std::string KeyWord(int k) {
         "the left mouse button", "the right mouse button", "the middle mouse button",
     };
     if (k >= 0x80 && k < 0x80 + (int)(sizeof kHigh / sizeof *kHigh)) return kHigh[k - 0x80];
+    if (k == kGkWheelUp) return "the mouse wheel up"; if (k == kGkWheelDown) return "the mouse wheel down";   // (Sherman's: common.h)
+    if (k == kGkMouse4) return "mouse button 4"; if (k == kGkMouse5) return "mouse button 5";
     if ((k >= '0' && k <= '9') || (k >= 'A' && k <= 'Z')) return std::string(1, (char)k);
     char b[16]; snprintf(b, sizeof b, "key %d", k); return b;
 }

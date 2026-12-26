@@ -182,6 +182,17 @@ static int InstalledLanguage(const std::vector<std::string>& names) {
     return -1;
 }
 
+// the game's language, as its text folders show it ("English", "French", "German", "Spanish"):
+// Sherman's menus are shown in it (lang.h)
+std::string GameLanguageName() {
+    auto names = LanguageNames();
+    // the game's Language setting (Sherman.ini), when its text is there; else the text installed
+    std::string v; int i = -1;
+    if (CacheGet("Game", "Language", v) && v.compare(0, 6, "dword:") == 0) i = (int)strtoul(v.c_str() + 6, nullptr, 10);
+    if (!LanguageInstalled(names, i)) i = InstalledLanguage(names);
+    return i >= 0 ? names[i] : "English";
+}
+
 volatile LONG g_regQueries = 0, g_regWrites = 0;
 static LONG WINAPI Hook_RegQueryValueExA(HKEY k, LPCSTR name, LPDWORD, LPDWORD type, LPBYTE data, LPDWORD size) {
     InterlockedIncrement(&g_regQueries);

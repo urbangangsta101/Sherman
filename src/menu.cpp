@@ -10,8 +10,10 @@
 // The Options screen is recognised by its background picture (data\bitmap\opt_bg.RSB) being
 // put on screen.
 #include "common.h"
+#include "remapswap.h"
 #include "platform.h"
 #include "renderer.h"
+#include "lang.h"
 #include <functional>
 #include <algorithm>
 #include <math.h>
@@ -23,6 +25,9 @@ void GetVirtualCursor(double& x, double& y);
 static const int W = 640, H = 480;
 
 // ------------------------------------------------------------------ pictures and font
+// What the menus draw is translated (lang.h: the game's language) and put in the game fonts'
+// characters, where it is drawn and measured: the settings keep their English names.
+static std::string Disp(const char* s) { return lang::ForGameFont(TR(s)); }
 struct Img { int w = 0, h = 0; std::vector<uint32_t> px; };   // RGBA (0xAABBGGRR)
 
 static uint32_t RGBA(int r, int g, int b, int a = 255) { return (uint32_t)r | (g << 8) | (b << 16) | ((uint32_t)a << 24); }
@@ -71,7 +76,8 @@ struct Font {
         int c = ch - 32; if (c < 0 || c >= 137) return 0;
         return right[c] - left[c] + 1;
     }
-    int Width(const char* s) const { int w = 0; for (; *s; s++) w += Advance((unsigned char)*s); return w; }
+    int WidthRaw(const char* s) const { int w = 0; for (; *s; s++) w += Advance((unsigned char)*s); return w; }
+    int Width(const char* s) const { return WidthRaw(Disp(s).c_str()); }
 };
 
 static Img s_bg, s_cursor, s_remapHi;
@@ -93,6 +99,22 @@ static std::string DataFile(const std::string& rel) {
 static bool LoadAssets() {
     if (s_assetsTried) return s_assetsOk;
     s_assetsTried = true;
+    // the menus' language: the game's own; a player's own lang\<language>.txt (as Sherman's
+    // lang\*.txt) corrects or adds to the built-in translation
+    {
+        std::string name = GameLanguageName();
+        lang::Set(name);
+        if (lang::Current() != "english") {
+            if (FILE* f = plat::StdioOpen(GameDir() + "lang\\" + lang::Current() + ".txt", "rb")) {
+                std::string text; char buf[4096]; size_t n;
+                while ((n = fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
+                fclose(f);
+                lang::AddText(text);
+                Log("menus: your own lang\\%s.txt read", lang::Current().c_str());
+            }
+        }
+        Log("menus: shown in %s (the game's language: %s)", lang::Current().c_str(), name.c_str());
+    }
     // Eagle Watch has its own Options and title pictures (the launch tower), same layout
     const char* optBg = g_missionPack ? "bitmap\\EW_opt_bg.RSB" : "bitmap\\opt_bg.RSB";
     const char* titleBg = g_missionPack ? "bitmap\\mpmm_bg.RSB" : "bitmap\\mm_bg.RSB";
@@ -169,7 +191,7 @@ static void Blit(const Img& im, int dx, int dy, int sx = 0, int sy = 0, int w = 
         if (p >> 24) Put(dx + i, dy + j, p);
     }
 }
-static void TextF(const Font& f, int x, int y, const char* s, uint32_t color) {
+static void TextRaw(const Font& f, int x, int y, const char* s, uint32_t color) {   // (in the font's characters)
     if (!f.cell) return;
     for (; *s; s++) {
         unsigned char ch = (unsigned char)*s;
@@ -186,13 +208,15 @@ static void TextF(const Font& f, int x, int y, const char* s, uint32_t color) {
         x += f.Advance(ch);
     }
 }
+static void TextF(const Font& f, int x, int y, const char* s, uint32_t color) { TextRaw(f, x, y, Disp(s).c_str(), color); }
 static void Text(int x, int y, const char* s, uint32_t color) { TextF(s_font, x, y, s, color); }
 
 // a screen title in the style of the game's own ("OPTIONS"): wide-spaced condensed capitals,
 // dark grey, lit by a cyan edge on the left and bottom (solid: no scan lines)
-static void Title(int x, int y, const char* s) {
+static void Title(int x, int y, const char* text) {
     const Font& f = s_titleFont;
     if (!f.cell) return;
+    std::string d = Disp(text); const char* s = d.c_str();
     for (; *s; s++) {
         int c = (unsigned char)*s - 32;
         if (*s != ' ' && c >= 0 && c < 137) {
@@ -351,6 +375,10 @@ static void BuildSettings() {
     G.push_back({ "PIXEL LIGHTING", { "DISABLED", "LIGHT SOURCES", "ALL LIGHTS" }, [] { return g_cfg.pixelLighting; },
         [](int i) { g_cfg.pixelLighting = i; SaveInt("Display", "PixelLighting", i); },
         nullptr, [](int i) -> const char* { return i == 2 ? "ADDS GLOWS WHERE NOTHING GIVES LIGHT" : nullptr; } });
+    // DEPTH OF FIELD: the 3D view blurred with distance, sharp where the crosshair is (renderer.cpp);
+    // the 3D view's depth buffer is made again, readable
+    G.push_back({ "DEPTH OF FIELD", onoff, [] { return g_cfg.depthOfField ? 1 : 0; },
+        [](int i) { g_cfg.depthOfField = i; SaveInt("Display", "DepthOfField", i); g_rend.ResetScene(); } });
     G.push_back({ "MOVIES", { "ORIGINAL", "FULL", "STRETCH", "SKIP" }, [] { return g_cfg.movieMode; },
         [](int i) { static const char* n[] = { "Original", "Full", "Stretch", "Skip" }; g_cfg.movieMode = i; Save("Display", "Movies", n[i]); },
         nullptr, [](int i) -> const char* { return i == 3 ? "SKIPS THE FILMS BEFORE THE TITLE SCREEN" : nullptr; } });
@@ -696,7 +724,7 @@ static void SetBar(int row, int v) {
     Setting& st = s_settings[row];
     v = std::max(0, std::min(v, st.bar));
     if (v != st.get()) st.set(v);
-    s_noteBuf = std::string(st.name) + " " + (st.barText ? st.barText(st.get()) : std::to_string(st.get()));
+    s_noteBuf = std::string(TR(st.name)) + " " + (st.barText ? st.barText(st.get()) : std::to_string(st.get()));
     s_note = s_noteBuf.c_str(); s_noteTick = plat::TickCount(); s_noteWarn = false;
 }
 // a click on a bar: the arrows step it, a segment sets it
@@ -779,13 +807,16 @@ extern const int kRemapCount[7];
 
 static uint8_t* s_remap = nullptr;               // the screen while it shows
 static bool s_remapClosing = false;              // ACCEPT or CANCEL pressed: the screen is going
+static int32_t s_openKeys[256];                  // the key table when the screen opened (CANCEL puts it back
+static bool s_openKeysKnown = false;              //  always: see CANCEL in the remap event hook)
+bool KeyTableCopy(int32_t* out); bool KeyTableSet(const int32_t* t);
 static bool s_padPage = false;                   // the GAMEPAD page shows
 static int s_capRow = -1;                        // the row waiting for a controller input (or, on the keyboard page, for a key in one of Sherman's rows)
 static int s_capIn = -1;                         // ... the controller input being held for it
 static DWORD s_capT0 = 0; static bool s_capLong = false;
 static const DWORD kLongCapture = 3000;          // held this long when bound: a long press
 static int s_pend[32], s_pendL[32];              // the bindings being edited (short and long presses)
-static int s_pendSh[SH_KEYS] = {};               // the keys of Sherman's keyboard actions being edited (GOCODE MENU, NEXT / PREVIOUS WEAPON)
+static int s_pendSh[SH_KEYS] = {};               // the keys of Sherman's keyboard actions being edited (GOCODE MENU, NEXT / PREVIOUS WEAPON, ...)
 static int s_planPend[32], s_openPlan[32];        // the controller's PLANNING bindings being edited / as they were
 static bool s_pendDirty = false, s_keyDirty = false;
 static int s_openBind[32], s_openLong[32], s_openSh[SH_KEYS] = {};   // as they were when the screen opened (for CANCEL)
@@ -802,10 +833,13 @@ static RECT RowRect(int row) { RECT r = { kKeyX, kRowY0 + row * kRowPitch, kKeyX
 static int RemapSection() { int c = s_remap ? *(int*)(s_remap + 0x4c) : -1; return c >= 0 && c < 7 ? c : -1; }
 
 // Sherman's own actions, in empty rows under the game's: GOCODE MENU (TEAM, both pages: hold
-// it for a menu of go codes) and CYCLE WEAPONS (ACTION, the controller only: weapon 1, 2, 3, 4)
+// it for a menu of go codes), NEXT / PREVIOUS WEAPON/ITEM (ACTION: slots 1, 2, 3, 4 in turn),
+// NEXT WEAPON (ACTION: the weapon slots 1 and 2), NEXT ITEM (ACTION: the item slots 3 and 4;
+// those two each go back to the one chosen last) and ADVANCED MENU (OPTION)
 struct ExtraRow { int sec, row, action; bool padOnly; const char* label; int sh; };
-static const ExtraRow kExtraRows[] = { { 1, 8, 101, false, "Next Weapon", SH_NEXT_WEAPON }, { 1, 9, 103, false, "Previous Weapon", SH_PREV_WEAPON },
-                                       { 2, 10, 100, false, "GoCode Menu", SH_GOCODE }, { 5, 4, 104, false, "Graphics Menu", SH_GFXMENU } };
+static const ExtraRow kExtraRows[] = { { 1, 8, 101, false, "Next Weapon/Item", SH_NEXT_WEAPON }, { 1, 9, 103, false, "Previous Weapon/Item", SH_PREV_WEAPON },
+                                       { 2, 10, 100, false, "GoCode Menu", SH_GOCODE }, { 5, 4, 104, false, "Advanced Menu", SH_GFXMENU },
+                                       { 1, 10, 106, false, "Next Weapon", SH_NEXT_WPN_ONLY }, { 1, 11, 105, false, "Next Item", SH_NEXT_EQUIP } };
 // PLANNING on the GAMEPAD page: its 12 rows are the planning map's keys; the first 4 (moving the
 // map) are the right stick's
 static const char* const kPlanStick[4] = { "RS UP", "RS DOWN", "RS LEFT", "RS RIGHT" };
@@ -814,7 +848,18 @@ static std::string PlanRowText(int row) {
     for (int k = 0; k < PadInputCount(); k++) if (s_planPend[k] == 200 + row) return PadInputName(k);
     return "--------";
 }
-static void SetShKey(int i, int vk) { s_pendSh[i] = vk; s_keyDirty = true; s_capRow = -1; PadSetShKey(i, vk); }
+static void ClearMouseGameKey(int vk);           // (below: a game action that had this key, wheel or button loses it)
+static std::string KeyLabel(int vk);
+static int VkGameCode(int vk);
+// one of Sherman's rows given a key (or wheel, or mouse button): the key moves there, and any other
+// row that had it, Sherman's or the game's, is left without it (nothing else changes)
+static void SetShKey(int i, int vk) {
+    if (vk) for (int j = 0; j < SH_KEYS; j++) if (j != i && s_pendSh[j] == vk) {
+        s_pendSh[j] = 0; PadSetShKey(j, 0);
+        Log("menu: REMAP CONTROLS: %s taken from another of Sherman's rows", KeyLabel(vk).c_str());
+    }
+    s_pendSh[i] = vk; s_keyDirty = true; s_capRow = -1; PadSetShKey(i, vk); ClearMouseGameKey(vk);
+}
 static const ExtraRow* ExtraAt(int sec, int row, bool pad) {
     for (auto& e : kExtraRows) if (e.sec == sec && e.row == row && (pad || !e.padOnly)) return &e;
     return nullptr;
@@ -859,10 +904,12 @@ static void RowLabel(int row, const char* text) {
 // one in the same 2-pixel strokes is drawn instead.
 static const char* kAmp[11] = { "..###...", ".##.##..", ".##.##..", ".##.##..", "..###...", ".####.##",
                                 "##.####.", "##..##..", "##..###.", "#######.", ".###.##." };
-static int BtnWidth(const Font& f, const char* t) { int w = 0; for (; *t; t++) w += *t == '&' ? 9 : f.Advance((unsigned char)*t); return w; }
-static void BtnText(int x, int w, int capY, const char* t, uint32_t c) {
+static int BtnWidthRaw(const Font& f, const char* t) { int w = 0; for (; *t; t++) w += *t == '&' ? 9 : f.Advance((unsigned char)*t); return w; }
+static int BtnWidth(const Font& f, const char* t) { return BtnWidthRaw(f, Disp(t).c_str()); }
+static void BtnText(int x, int w, int capY, const char* label, uint32_t c) {
     const Font& f = s_btnFont.cell ? s_btnFont : s_font;
-    int cx = x + (w - BtnWidth(f, t)) / 2;
+    std::string d = Disp(label); const char* t = d.c_str();
+    int cx = x + (w - BtnWidthRaw(f, t)) / 2;
     for (; *t; t++) {
         if (*t == '&') {
             for (int j = 0; j < 11; j++) for (int i = 0; i < 8; i++) if (kAmp[j][i] == '#') Put(cx + i, capY + j, c);
@@ -870,7 +917,7 @@ static void BtnText(int x, int w, int capY, const char* t, uint32_t c) {
             continue;
         }
         char one[2] = { *t, 0 };
-        TextF(f, cx, capY - 2, one, c);
+        TextRaw(f, cx, capY - 2, one, c);
         cx += f.Advance((unsigned char)*t);
     }
 }
@@ -899,19 +946,22 @@ static void RemapOpened() {
     // (the pages are tabs: the screen opens on the one shown last, whatever was used since)
     s_capRow = -1; s_capIn = -1; s_presetOpen = false;
     PadGetBindings(s_pend, s_pendL);
+    void KeyShermanModernUpdate(); KeyShermanModernUpdate();   // (camera.cpp: MODERN's earlier Sherman keys: today's)
     for (int i = 0; i < SH_KEYS; i++) s_pendSh[i] = s_openSh[i] = PadShKey(i);
     PadGetPlan(s_planPend); memcpy(s_openPlan, s_planPend, sizeof s_planPend);
     memcpy(s_openBind, s_pend, sizeof s_pend); memcpy(s_openLong, s_pendL, sizeof s_pendL);
     s_pendDirty = s_keyDirty = false;
+    s_openKeysKnown = KeyTableCopy(s_openKeys);
     Log("menu: REMAP CONTROLS (%s page)", s_padPage ? "GAMEPAD" : "KEYBOARD & MOUSE");
 }
 // what a row's controller box shows: the input with that action, "(L)" for a long press
 static std::string PadRowText(int a) {
     for (int k = 0; k < PadInputCount(); k++) if (s_pend[k] == a) return PadInputName(k);
-    for (int k = 0; k < PadInputCount(); k++) if (s_pendL[k] == a) return std::string(PadInputName(k)) + " (L)";
+    for (int k = 0; k < PadInputCount(); k++) if (s_pendL[k] == a) return std::string(TR(PadInputName(k))) + " (L)";
     return "--------";
 }
 
+static int MouseOnlyKeyOf(int action);           // (below)
 static void DrawRemapAdditions() {
     ClearCanvas();
     bool over = false;
@@ -932,7 +982,7 @@ static void DrawRemapAdditions() {
             }
             if (const ExtraRow* e = ExtraAt(sec, i, true)) RowLabel(i, e->label);
             if (i == s_capRow) {
-                std::string t = s_capIn >= 0 ? std::string(PadInputName(s_capIn)) + (s_capLong ? " (L)" : "") : "";
+                std::string t = s_capIn >= 0 ? std::string(TR(PadInputName(s_capIn))) + (s_capLong ? " (L)" : "") : "";
                 DrawKeyBox(i, t.empty() ? nullptr : t.c_str(), true, false);
             } else DrawKeyBox(i, PadRowText(RowAction(sec, i)).c_str(), false, false);
         }
@@ -940,8 +990,19 @@ static void DrawRemapAdditions() {
     } else if (sec == 6 && s_keyPresetShown != 0) {
         // the keyboard page, PLANNING: with MODERN (or a CUSTOM set) Sherman's planning keys
         // (input.cpp), pressing the planning screen's own for them
+        // (the letters by their place on the keyboard, named as the layout in use names them)
+        extern const uint8_t kPlanScan[8];
         static const char* const kPlanKeys[12] = { "W", "S", "A", "D", "E", "Q", "WHEEL UP", "WHEEL DOWN", "RIGHT MOUSE", "TAB", "F", "G" };
-        for (int i = 0; i < 12; i++) DrawKeyBox(i, kPlanKeys[i], false, false);
+        static const int kPlanLetter[12] = { 0, 1, 2, 3, 4, 5, -1, -1, -1, -1, 6, 7 };
+        for (int i = 0; i < 12; i++) {
+            std::string t = kPlanKeys[i];
+            char b[64] = {};
+            if (kPlanLetter[i] >= 0 && plat::KeyNameText(kPlanScan[kPlanLetter[i]], false, b, sizeof b) && b[0]) {
+                t = b;
+                for (auto& c : t) c = (char)toupper((unsigned char)c);
+            }
+            DrawKeyBox(i, t.c_str(), false, false);
+        }
         over = over || CursorTouches(kPanel);
     } else if (sec == 3 && !KeyHasAction(41) && !KeyHasAction(42)) {
         // VIEW: Map Zoom In / Out with no keys: the wheel zooms the full-screen map (gamepad.cpp)
@@ -955,6 +1016,15 @@ static void DrawRemapAdditions() {
             if (e.row == s_capRow) { DrawKeyBox(e.row, nullptr, true, false); over = true; }
             else DrawKeyBox(e.row, KeyLabel(s_pendSh[e.sh]).c_str(), false, false);
             if (CursorTouches(KeyBox(e.row)) || CursorTouches(RowRect(e.row))) over = true;
+        }
+    }
+    // the game's own rows with the wheel or mouse button 4 or 5 (and no key of the game's): the game
+    // has no names for those, Sherman draws them
+    if (!s_padPage && sec >= 0 && sec <= 5) {
+        int waitRow = s_remap ? *(int*)(s_remap + 0x50) : -1;
+        for (int i = 0; i < kRemapCount[sec]; i++) {
+            int gc = MouseOnlyKeyOf(kRemapRows[sec][i]);
+            if (gc && i != waitRow) DrawKeyBox(i, KeyLabel(MouseVkOfGameCode(gc)).c_str(), false, false);
         }
     }
     // PRESET
@@ -1020,6 +1090,113 @@ static void ChoosePreset(int k) {
 }
 
 bool KeyNeedsModernUpdate(); bool KeyHasAction(int a);
+// A key given on REMAP CONTROLS that another action already has: the game swaps them (that action
+// gets the row's old key). With MODERN the game's own CLASSIC keys stay under it, unseen (Delete is
+// still CHANGE MAGAZINE, beside R): giving such a key moved its action onto the row's old key, an
+// action that keeps a key of its own. Then the old key is left free instead, and only an action
+// left with no key takes it, as in the game. (The key table is watched while the game waits for a
+// key; when it stops waiting, the change it made is looked at.)
+void KeySetActionOf(int code, int action); bool KeyKeepTable(); int KeyActionOf(int code);
+static void RemapSwapCheck() {
+    static int32_t before[256]; static bool have = false; static int rowAction = 0;
+    bool waiting = !s_padPage && s_remap && *(int*)(s_remap + 0x50) != -1;
+    if (waiting) {
+        int row = *(int*)(s_remap + 0x50), sec = RemapSection();
+        rowAction = sec >= 0 && sec <= 5 && row >= 0 && row < kRemapCount[sec] ? kRemapRows[sec][row] : 0;
+        have = KeyTableCopy(before);
+        return;
+    }
+    if (!have) return;
+    have = false;
+    int32_t now[256];
+    if (!KeyTableCopy(now)) return;
+    int freeKeys[4], nf = RemapKeysToFree(before, now, rowAction, freeKeys);   // (remapswap.h)
+    // the key pressed (the row's action now, not before): one of Sherman's rows that had it loses it
+    for (int n = 0; n < 256 && rowAction > 0; n++) {
+        if (now[n] != rowAction || before[n] == rowAction) continue;
+        for (int i = 0; i < SH_KEYS; i++) if (s_pendSh[i] && VkGameCode(s_pendSh[i]) == n) {
+            Log("menu: REMAP CONTROLS: %s taken from one of Sherman's rows for the game's action", KeyLabel(s_pendSh[i]).c_str());
+            s_pendSh[i] = 0; s_keyDirty = true; PadSetShKey(i, 0);
+        }
+    }
+    bool fixed = nf > 0;
+    for (int i = 0; i < nf; i++) {
+        Log("menu: REMAP CONTROLS: key %02x left free (action %d keeps another key)", freeKeys[i], now[freeKeys[i]]);
+        KeySetActionOf(freeKeys[i], 0);
+    }
+    // the screen shows its rows' keys from when the game swapped them: its own DEFAULT, with the
+    // table put back as it is now, shows them again (as a preset chosen is shown)
+    if (fixed && s_remapEventOrig && s_remap && KeyKeepTable()) {
+        g_keyPresetReq = 3;
+        s_remapEventOrig(s_remap, nullptr, 7, 9, 0);
+        g_keyPresetReq = 1;
+        s_keyPresetShown = KeyPresetNow();
+    }
+}
+// the screen's rows shown again from the key table as it is now (as RemapSwapCheck does)
+static void RefreshRemapKeys() {
+    if (!s_remapEventOrig || !s_remap || !KeyKeepTable()) return;
+    g_keyPresetReq = 3;
+    s_remapEventOrig(s_remap, nullptr, 7, 9, 0);
+    g_keyPresetReq = 1;
+    s_keyPresetShown = KeyPresetNow();
+}
+// the wheel or mouse button 4 or 5 on an action of the game's: its game key code (kGkWheelUp..) when
+// the action has that and no key of the game's own (0: none)
+static int MouseOnlyKeyOf(int action) {
+    int32_t t[256];
+    if (action <= 0 || !KeyTableCopy(t)) return 0;
+    int gc = 0;
+    for (int k = 0; k < 256; k++) if (t[k] == action) { if (k >= kGkWheelUp && k <= kGkMouse5) { if (!gc) gc = k; } else return 0; }
+    return gc;
+}
+// REMAP CONTROLS waiting for a key on one of the game's rows, and the wheel or mouse button 4 or 5
+// comes: that is the row's key. As the game gives a key: the row's action has it alone, and an
+// action that had it gets the row's old key (or none)
+static bool AssignMouseGameKey(int vk) {
+    int gc = MouseGameCode(vk);
+    if (!gc || !s_remap || s_padPage || s_capRow >= 0) return false;
+    int row = *(int*)(s_remap + 0x50), sec = RemapSection();
+    if (row < 0 || sec < 0 || sec > 5 || row >= kRemapCount[sec]) return false;
+    int a = kRemapRows[sec][row];
+    int32_t t[256];
+    if (a <= 0 || !KeyTableCopy(t)) return false;
+    int had = t[gc], old = -1;
+    for (int k = 0; k < 256; k++) if (t[k] == a && k != gc) { if (old < 0) old = k; KeySetActionOf(k, 0); }
+    KeySetActionOf(gc, a);
+    if (had > 0 && had != a && old >= 0) KeySetActionOf(old, had);
+    for (int i = 0; i < SH_KEYS; i++) if (s_pendSh[i] == vk) { s_pendSh[i] = 0; s_keyDirty = true; PadSetShKey(i, 0); }   // (one of Sherman's rows had it)
+    *(int*)(s_remap + 0x50) = -1;                        // (the game stops waiting)
+    Log("menu: REMAP CONTROLS: action %d on %s (game key %02x)%s", a, KeyLabel(vk).c_str(), gc, had > 0 && had != a ? " (swapped)" : "");
+    RefreshRemapKeys();
+    return true;
+}
+// the game's code for a key (Windows virtual-key code), wheel or mouse button; 0: none. Letters and
+// digits as themselves; the others from 0x80 in the game's order (Esc, Shift, Ctrl, Alt, F1-F12,
+// Backspace, Tab, Enter, Pause, Space, Page Up/Down, End, Home, the arrows, Insert, Delete, the
+// keypad, the locks, the punctuation; training.cpp names them)
+static int VkGameCode(int vk) {
+    if (int gc = MouseGameCode(vk)) return gc;
+    if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return vk;
+    static const int kHigh[] = { VK_ESCAPE, VK_SHIFT, VK_CONTROL, VK_MENU, VK_F1, VK_F1 + 1, VK_F1 + 2, VK_F1 + 3, VK_F1 + 4, VK_F1 + 5, VK_F1 + 6,
+        VK_F1 + 7, VK_F1 + 8, VK_F1 + 9, VK_F1 + 10, VK_F1 + 11, VK_BACK, VK_TAB, VK_RETURN, VK_PAUSE, VK_SPACE, VK_PRIOR, VK_NEXT, VK_END, VK_HOME,
+        VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN, VK_INSERT, VK_DELETE, VK_NUMPAD0, VK_NUMPAD1, VK_NUMPAD2, VK_NUMPAD3, VK_NUMPAD4,
+        VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD9, VK_MULTIPLY, VK_ADD, VK_SUBTRACT, VK_DECIMAL, VK_DIVIDE,
+        VK_NUMLOCK, VK_SCROLL, VK_CAPITAL, VK_OEM_1, VK_OEM_PLUS, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_2, VK_OEM_3,
+        VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_LBUTTON, VK_RBUTTON, VK_MBUTTON };
+    if (vk == VK_LSHIFT || vk == VK_RSHIFT) vk = VK_SHIFT;
+    if (vk == VK_LCONTROL || vk == VK_RCONTROL) vk = VK_CONTROL;
+    if (vk == VK_LMENU || vk == VK_RMENU) vk = VK_MENU;
+    for (int i = 0; i < (int)(sizeof kHigh / sizeof *kHigh); i++) if (kHigh[i] == vk) return 0x80 + i;
+    return 0;
+}
+static void ClearMouseGameKey(int vk) {
+    int gc = vk ? VkGameCode(vk) : 0;
+    if (!gc || KeyActionOf(gc) <= 0) return;
+    KeySetActionOf(gc, 0);
+    Log("menu: REMAP CONTROLS: %s taken from the game's action for one of Sherman's rows", KeyLabel(vk).c_str());
+    RefreshRemapKeys();
+}
 static std::string RemapSignature() {
     char b[200];
     if (!s_padPage && KeyNeedsModernUpdate() && s_remapEventOrig && s_remap) {   // an older MODERN: today's, as the screen shows it
@@ -1028,6 +1205,8 @@ static std::string RemapSignature() {
         g_keyPresetReq = 1;
         int sh[SH_KEYS]; PadShPreset(1, sh);
         for (int i = 0; i < SH_KEYS; i++) SetShKey(i, sh[i]);
+        s_openKeysKnown = KeyTableCopy(s_openKeys);      // (CANCEL keeps it)
+        for (int i = 0; i < SH_KEYS; i++) s_openSh[i] = s_pendSh[i];
         Log("menu: an older MODERN brought to the current MODERN");
     }
     s_keyPresetShown = KeyPresetNow();
@@ -1035,6 +1214,8 @@ static std::string RemapSignature() {
              s_pendSh[0] * 31 + s_pendSh[1] * 7 + s_pendSh[2] + s_pendSh[3] * 131 + s_planPend[0] * 3 + s_planPend[1], s_mx, s_my, CW, CH, s_presetOpen ? 1 : 0, s_keyPresetShown);
     std::string sig = b;
     for (int i = 0; i < PadInputCount(); i++) sig += std::to_string(s_pend[i]) + "/" + std::to_string(s_pendL[i]) + ",";
+    for (int k = kGkWheelUp; k <= kGkMouse5; k++) sig += "|" + std::to_string(KeyActionOf(k));   // (the wheel and buttons 4, 5 on the game's rows)
+    sig += "|" + std::to_string(s_remap ? *(int*)(s_remap + 0x50) : -1);
     return sig;
 }
 
@@ -1130,6 +1311,7 @@ static bool RemapMessage(UINT msg, WPARAM wp, double gx, double gy) {
         return In(kPanel, gx, gy);
     }
     case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
+        if (msg == WM_XBUTTONDOWN && AssignMouseGameKey(HIWORD(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2)) return true;
         if (!s_padPage && s_capRow >= 0) {        // a mouse button for one of Sherman's rows
             if (const ExtraRow* e = ExtraAt(sec, s_capRow, false))
                 SetShKey(e->sh, msg == WM_MBUTTONDOWN ? VK_MBUTTON : (HIWORD(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2));
@@ -1198,6 +1380,12 @@ static int __fastcall Hook_RemapEvent(uint8_t* self, void*, int type, int a, int
         }
     }
     int r = s_remapEventOrig(self, nullptr, type, a, b);
+    if (type == 7 && self == s_remap && (a == 7 || a == 8)) {
+        // CANCEL: the keys as they were when the screen opened, always. (The game's own CANCEL goes
+        // back to its last DEFAULT, which Sherman's refresh of the screen also is, in this visit or
+        // an earlier one: it could take a key away from an action, unasked.)
+        if (a == 8 && s_openKeysKnown && KeyTableSet(s_openKeys)) Log("menu: CANCEL: the keys as they were when the screen opened");
+    }
     if (type == 7 && self == s_remap && a == 9) {      // (whatever the game's DEFAULT did: no CUSTOM presets kept)
         KeyClearCustom(); PadClearCustom();
         s_keyPresetShown = KeyPresetNow();
@@ -1208,6 +1396,7 @@ static int __fastcall Hook_RemapEvent(uint8_t* self, void*, int type, int a, int
 }
 // the mouse wheel while one of Sherman's keyboard rows waits for a key: the wheel is that key
 bool MenuWheel(int code) {
+    if (s_remap && !s_padPage && s_capRow < 0 && *(int*)(s_remap + 0x50) != -1) return AssignMouseGameKey(code);   // (one of the game's rows waits)
     if (!s_remap || s_padPage || s_capRow < 0) return false;
     if (const ExtraRow* e = ExtraAt(RemapSection(), s_capRow, false)) { SetShKey(e->sh, code); return true; }
     return false;
@@ -1354,6 +1543,7 @@ GpuTex* MenuFrame() {
         if (s_remap && !s_padPage && s_capRow >= 0 && *(int*)(s_remap + 0x50) != -1)
             *(int*)(s_remap + 0x50) = -1;             // one of Sherman's rows waits: the game is not waiting for a key of its own
         if (s_remap) {
+            RemapSwapCheck();
             std::string sig = RemapSignature();
             if (s_texShows != 3 || sig != lastSig) { DrawRemapAdditions(); upload(); s_texShows = 3; lastSig = sig; }
             return &s_tex;
@@ -1556,7 +1746,7 @@ GpuTex* MenuFpsTexture(int fps, int k) {
     return &tex;
 }
 
-// ------------------------------------------------------------------ the graphics menu (F9)
+// ------------------------------------------------------------------ the in-game advanced menu (F9)
 // Sherman's settings that can be switched while playing, to compare them (and for comparison
 // screenshots), in pages: the same settings as the ADVANCED page's, saved the same way. Up/Down
 // choose, Left/Right (or Enter) change; on the title row Left/Right turn the page (as do Tab,
@@ -1586,7 +1776,7 @@ static void BuildGfx() {
     };
     // (only settings that take effect at once: none that waits for the next mission, changes the
     // window, or the 3D view's shape)
-    page("GRAPHICS", 0, { "ANTI-ALIASING", "TEXTURE FILTERING", "SKY", "WATER", "PIXEL LIGHTING" });
+    page("GRAPHICS", 0, { "ANTI-ALIASING", "TEXTURE FILTERING", "SKY", "WATER", "PIXEL LIGHTING", "DEPTH OF FIELD" });
     page("DISPLAY", 0, { "VSYNC", "FRAME RATE LIMIT", "SHOW FPS", "HUD POSITION", "HUD SCALE" });
     page("CONTROLS", 1, { "MOUSE-LOOK SPEED", "RAW MOUSE INPUT", "MOUSE SMOOTHING", "GAMEPAD LOOK", "GAMEPAD Y-AXIS",
                           "STICK SMOOTHING", "GAMEPAD MOVEMENT", "GAMEPAD RUMBLE" });
@@ -1600,23 +1790,24 @@ static std::string GfxValue(const Setting& r, int v) {
 // Only over a mission's 3D view: the game's own menus read the arrow keys too (and have ADVANCED);
 // leaving the mission closes it
 bool GfxMenuOpen() {
-    if (s_gfxOpen && !g_rend.MissionViewShown()) { s_gfxOpen = false; Log("graphics menu: closed (not in a mission)"); }
+    if (s_gfxOpen && !g_rend.MissionViewShown()) { s_gfxOpen = false; Log("in-game advanced menu: closed (not in a mission)"); }
     return s_gfxOpen;
 }
 bool GfxMenuAllowed() { return s_gfxOpen || g_rend.MissionViewShown(); }
 void GfxMenuToggle() {
     if (!s_gfxOpen && !g_rend.MissionViewShown()) return;
     s_gfxOpen = !s_gfxOpen;
-    Log("graphics menu: %s", s_gfxOpen ? "open" : "closed");
+    Log("in-game advanced menu: %s", s_gfxOpen ? "open" : "closed");
 }
 // a move in the open menu: 0 up, 1 down, 2 left (a value back; on the title row the page before),
 // 3 right (on; the next page), 4 the next value (Enter, A), 5 close (Esc, B), 6 the page before,
 // 7 the next page (Tab, Page Up/Down, the shoulder buttons)
+static const char* s_gfxNote = nullptr; static bool s_gfxNoteWarn = false; static DWORD s_gfxNoteTick = 0;
 void GfxMenuNav(int what) {
     if (!s_gfxOpen) return;
     BuildGfx();
     int pages = (int)s_gfx.size();
-    if (pages == 0 || what == 5) { s_gfxOpen = false; Log("graphics menu: closed"); return; }
+    if (pages == 0 || what == 5) { s_gfxOpen = false; Log("in-game advanced menu: closed"); return; }
     auto turn = [&](int d) {
         s_gfxPage = (s_gfxPage + pages + d) % pages;
         if (s_gfxSel >= (int)s_gfx[s_gfxPage].rows.size()) s_gfxSel = (int)s_gfx[s_gfxPage].rows.size() - 1;
@@ -1633,11 +1824,13 @@ void GfxMenuNav(int what) {
     else if (!r.opts.empty()) { int k = (int)r.opts.size(); v = what == 2 ? (v + k - 1) % k : (v + 1) % k; }
     else return;
     r.set(v);
-    Log("graphics menu: %s %s", r.name, GfxValue(r, v).c_str());
+    Log("in-game advanced menu: %s %s", r.name, GfxValue(r, v).c_str());
+    // its note, as on the ADVANCED page (a warning in yellow), under the rows for a while
+    s_gfxNote = r.noteFor ? r.noteFor(v) : r.note; s_gfxNoteWarn = r.noteFor != nullptr; s_gfxNoteTick = plat::TickCount();
 }
 bool MenuKeyCaptureActive();
 // a key or mouse button (virtual-key code) going down or up: true if the menu takes it. Its own
-// key (GRAPHICS MENU on REMAP CONTROLS, F9 unless changed) opens and closes it; while it is open
+// key (ADVANCED MENU on REMAP CONTROLS, F9 unless changed) opens and closes it; while it is open
 // every key is its own (mouse buttons stay the game's).
 bool GfxMenuKey(int vk, bool down, bool repeat, bool mouse) {
     int PadShKey(int i);
@@ -1699,7 +1892,7 @@ GpuTex* MenuGfxTexture(int k, int fps, int w, int h) {
         for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) out[(size_t)(y * k + j) * tw * k + x * k + i] = c;
     };
     auto fill = [&](int x0, int y0, int x1, int y1, uint32_t c) { for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) put(x, y, c); };
-    auto width = [&](const std::string& s) { return s_font.Width(s.c_str()); };
+    auto width = [&](const std::string& s) { return s_font.WidthRaw(s.c_str()); };   // (s: as drawn)
     auto text = [&](int tx, int ty, const std::string& s, uint32_t col) {
         for (int pass = 0; pass < 2; pass++) {             // drop shadow, then the text
             int x = tx + (pass ? 0 : 1), y = ty + (pass ? 0 : 1);
@@ -1721,7 +1914,7 @@ GpuTex* MenuGfxTexture(int k, int fps, int w, int h) {
     int y = pad;
     {   // the title row: the page's name between arrows (chosen: Left/Right turn the page), and which page
         if (s_gfxSel < 0) fill(pad, y, tw - pad, y + rowH, cListHi);
-        std::string t = std::string("< ") + pg.title + " >";
+        std::string t = "< " + Disp(pg.title) + " >";
         text(pad + 2, y + 2, t, cTextHi);
         std::string pn = std::to_string(s_gfxPage + 1) + "/" + std::to_string(s_gfx.size());
         text(tw - pad - 4 - width(pn), y + 2, pn, cTextDim);
@@ -1732,14 +1925,31 @@ GpuTex* MenuGfxTexture(int k, int fps, int w, int h) {
         bool usable = !r.usable || r.usable();
         if (i == s_gfxSel) fill(pad, y, tw - pad, y + rowH, cListHi);
         int v = r.get();
-        std::string val = GfxValue(r, v);
+        std::string val = Disp(GfxValue(r, v).c_str());     // (both translated: the game's language)
         uint32_t col = !usable ? cTextDim : i == s_gfxSel ? cTextHi : cText;
-        text(pad + 4, y + 2, r.name, col);
+        text(pad + 4, y + 2, Disp(r.name), col);
         text(tw - pad - 4 - width(val), y + 2, val, col);
         y += rowH;
     }
+    // a note for the value just chosen: in the rows left free on this page (and, when it needs
+    // more lines than that, in the information line's place while it shows), word-wrapped
+    std::vector<std::string> note;
+    if (s_gfxNote && plat::TickCount() - s_gfxNoteTick < (s_gfxNoteWarn ? 8000u : 4000u)) {
+        std::string all = Disp(s_gfxNote), line;
+        size_t at = 0;
+        while (at < all.size()) {
+            size_t sp = all.find(' ', at); if (sp == std::string::npos) sp = all.size();
+            std::string word = all.substr(at, sp - at), tryLine = line.empty() ? word : line + " " + word;
+            if (!line.empty() && width(tryLine) > tw - pad * 2 - 6) { note.push_back(line); line = word; } else line = tryLine;
+            at = sp + 1;
+        }
+        if (!line.empty()) note.push_back(line);
+        if ((int)note.size() > most - n + 1) note.resize(most - n + 1);
+    }
+    for (size_t i = 0; i < note.size(); i++)
+        text(pad + 2, y + 2 + (int)i * rowH, note[i], s_gfxNoteWarn ? RGBA(255, 200, 40) : cTextDim);
     y += rowH * (most - n) + 4;                          // (in the same place on every page)
-    text(pad + 2, y + 2, info, cTextDim);
+    if ((int)note.size() <= most - n) text(pad + 2, y + 2, info, cTextDim);
     g_rend.Upload(tex, out.data(), tw * k);
     return &tex;
 }

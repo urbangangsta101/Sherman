@@ -1141,6 +1141,7 @@ void RepresentFront() {
 }
 uint64_t g_ddrawReleasedMicros = 0;          // (timing: d3d.cpp)
 unsigned g_flipCount = 0;                         // frames shown (d3d.cpp)
+bool PadHideBeforeFlip();                     // (gamepad.cpp: the Multiplayer screen's M PLAYER button)
 HRESULT Surface::DoFlip() {
     g_flipCount++;
     ReportBlankView();
@@ -1183,6 +1184,7 @@ HRESULT Surface::DoFlip() {
     extern int g_censusFrame;
     if (g_censusFrame > 0) Log("census: flip, front hole=%d frozen=%d", front->hasHole, front->sceneSrc != nullptr);
     ForgetPendingPresent(nullptr);            // the flip shows the latest picture anyway
+    if (PadHideBeforeFlip()) return DD_OK;    // (its first picture, with the button: not shown)
     s_shownFront = front;
     if (front->hasHole)
         { (g_rend.SetMenuOverlay(MenuFrame()), g_rend.SetVideoOverlay(VideoOverlay(g_rend.VideoDst(), g_rend.VideoUV(), g_rend.VideoMode()))); g_rend.SetHudTop(front->hudTop, front->hudBottom); g_rend.SetGamePointer(front->ptrOn, front->ptrAt); g_rend.Present(&front->gpu, g_cfg.vsync != 0, front->sceneSrc ? front->sceneSrc : g_rend.Scene(), g_sceneTop, g_sceneHeight, front->dimmed); }

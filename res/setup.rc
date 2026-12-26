@@ -1,4 +1,4 @@
-// Sherman setup (Sherman-vX.XX-Windows-x86_64.exe) resources
+// Sherman setup (Sherman-vX.XX-Windows-x86.exe) resources
 1 ICON "sherman.ico"
 1 24 "setup.manifest"   // RT_MANIFEST
 ARTWORK RCDATA "sherman_guy.bgra"   // the setup's picture (tools/setupart.py from Sherman_Guy.png)
@@ -11,8 +11,8 @@ FF_AVFORMAT RCDATA "avformat-61.dll"
 TCC_EXE RCDATA "win32/tcc.exe"   // TinyCC (LGPL 2.1, third_party/tinycc): compiles the recompiled game
 TCC_LIB RCDATA "libtcc1.a"
 1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION 1,2,0,0
+PRODUCTVERSION 1,2,0,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -22,9 +22,9 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Sherman Setup - installs Sherman from your Rainbow Six folder"
       VALUE "ProductName", "Sherman"
-      VALUE "FileVersion", "1.1"
-      VALUE "ProductVersion", "1.1"
-      VALUE "OriginalFilename", "Sherman-v1.1-Windows-x86_64.exe"
+      VALUE "FileVersion", "1.2"
+      VALUE "ProductVersion", "1.2"
+      VALUE "OriginalFilename", "Sherman-v1.2-Windows-x86.exe"
     END
   END
   BLOCK "VarFileInfo"
