@@ -1,4 +1,4 @@
-SHERMAN - version 1.2
+SHERMAN - version 1.3
 Rainbow Six (1998) v1.04 pour Windows et SteamOS d'aujourd'hui
 =====================================================
 
@@ -15,7 +15,7 @@ vous plaît pas, Sherman n'est peut-être pas pour vous.
 
 INSTALLATION
 ------------
-1. Lancez Sherman-v1.2-Windows-x86.exe (l'installation).
+1. Lancez Sherman-v1.3-Windows-x86.exe (l'installation).
 2. Dossier de Rainbow Six : votre dossier « Tom Clancy's Rainbow Six » (celui qui contient
    RainbowSix.exe, v1.04, non protégé, comme celui de la version GOG du jeu ; le RainbowSix.exe
    protégé par SafeDisc qu'installe le patch officiel v1.04 ne peut pas être utilisé, ni le
@@ -67,24 +67,24 @@ L'installation copie : le dossier data (de data\save, seulement dummy.sav, et le
 sauvegardées en cas de migration) ; le dossier music (s'il n'y a pas de musique, un dossier
 music vide avec une note indiquant quoi y mettre) ; Constants.txt dans le nouveau dossier data.
 
-(Sans la fenêtre : Sherman-v1.2-Windows-x86.exe --source <dossier> --dest <dossier> [--migrate]
+(Sans la fenêtre : Sherman-v1.3-Windows-x86.exe --source <dossier> --dest <dossier> [--migrate]
 [--plans] [--eaglewatch [<dossier du CD, ou image disque>]] [--ewmigrate] [--ewplans]
 [--language english|french|german]. --source peut aussi être l'installeur GOG.)
 
 
 LINUX ET STEAMOS
 ----------------
-Sherman-v1.2-Linux-x86.AppImage est l'installation de Sherman pour Linux et SteamOS (sur un
+Sherman-v1.3-Linux-x86.AppImage est l'installation de Sherman pour Linux et SteamOS (sur un
 Steam Deck : en mode Bureau). Elle fonctionne comme celle de Windows : choisissez votre dossier
 de Rainbow Six (ou l'installeur GOG), et Eagle Watch si vous l'avez, puis cliquez sur
 Construire. Elle construit Sherman pour Linux même : ni Wine ni Proton, le code du jeu tourne
 directement, avec SDL3 pour la fenêtre, les entrées, les manettes et le son, OpenGL pour l'image
 et le propre affichage du texte de Sherman.
 1. Rendez l'AppImage exécutable (dans Dolphin : clic droit > Propriétés > Droits d'accès > « Est
-   exécutable » ; ou chmod +x Sherman-v1.2-Linux-x86.AppImage) et ouvrez-la.
+   exécutable » ; ou chmod +x Sherman-v1.3-Linux-x86.AppImage) et ouvrez-la.
 2. Installer Sherman dans : ~/.local/share/Sherman est proposé (créé quand vous cliquez sur
    Construire). Le reste est comme dans INSTALLATION ci-dessus (les sélecteurs de dossiers sont
-   ceux de votre bureau). Sans la fenêtre : Sherman-v1.2-Linux-x86.AppImage --source
+   ceux de votre bureau). Sans la fenêtre : Sherman-v1.3-Linux-x86.AppImage --source
    <dossier> --dest <dossier> et les mêmes options que l'installation de Windows.
 3. Lancez Sherman dans le nouveau dossier, ou ouvrez « Rainbow Six.desktop » qui s'y trouve
    (« Eagle Watch.desktop », ou Sherman -missionpack, pour l'extension). Sur SteamOS, ajoutez
@@ -104,6 +104,17 @@ Sur un Steam Deck, le clavier à l'écran de Steam ne s'ouvre de lui-même que p
 campagne et pour l'enregistrement d'un plan ; les cases des écrans multijoueur (adresse, port,
 nom, discussion) sont laissées à un clavier, ou au clavier de Steam ouvert à la main
 (STEAM + X).
+
+
+NOUVEAU DANS SHERMAN 1.3
+------------------------
+Corrections pour le passage à une autre fenêtre (ALT+TAB) et le retour :
+- Le pointeur de la souris de Windows ne reste plus affiché sur le jeu ensuite (en mission et
+  sur la carte de planification).
+- Pendant une mission, le pointeur n'est plus retenu au milieu de l'écran pendant que vous êtes
+  dans l'autre fenêtre, et la vue ne saute plus à votre retour.
+- Les touches enfoncées au moment où vous changez de fenêtre sont relâchées (sous Windows) : le
+  personnage ne reste plus accroupi, ni bloqué dans une autre action maintenue, ensuite.
 
 
 NOUVEAU DANS SHERMAN 1.2
@@ -195,6 +206,8 @@ CE QUE FAIT SHERMAN
   l'arme ou à l'équipement choisi en dernier, puis passent à l'autre. Arme/equipement suivant
   et Arme/equipement precedent passent par tous les emplacements à tour de rôle (1, 2, 3,
   4...) ; ils n'ont pas de touche tant qu'aucune n'est choisie.
+- Passer à une autre fenêtre (ALT+TAB) et revenir laisse le jeu tel quel : pas de pointeur de
+  souris resté dessus, pas de saut de la vue, et aucune touche restée enfoncée.
 - Aucune utilisation du registre : toutes les options du jeu sont conservées dans Sherman.ini
   dans le dossier de Sherman, avec les chemins de dossiers relatifs à celui-ci, le dossier peut
   donc être déplacé ou copié n'importe où.
@@ -247,7 +260,7 @@ README.txt en anglais, LISEZMOI.txt en français, LIESMICH.txt en allemand).
   allemande du jeu) : les corrections sont les bienvenues sur la page du projet.
 - L'installation et TextureTool sont dans la langue de votre ordinateur (en anglais pour toute
   langue autre que le français ou l'allemand). On peut indiquer la sienne à l'installation :
-  --ui-language english, french ou german (sous Windows : Sherman-v1.2-Windows-x86.exe
+  --ui-language english, french ou german (sous Windows : Sherman-v1.3-Windows-x86.exe
   --ui-language french, depuis une invite de commandes).
 - Pour changer une traduction des menus, créez un dossier lang dans le dossier de Sherman et,
   dedans, un fichier texte (UTF-8) nommé french.txt ou german.txt, avec une ligne pour chaque

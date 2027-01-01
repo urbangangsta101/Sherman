@@ -17,7 +17,7 @@ static inline int MouseGameCode(int vk) {        // (a Sherman key code: kWheelU
 static inline int MouseVkOfGameCode(int gc) {
     return gc == kGkWheelUp ? kWheelUp : gc == kGkWheelDown ? kWheelDown : gc == kGkMouse4 ? 0x05 : gc == kGkMouse5 ? 0x06 : 0;
 }
-#define SHERMAN_VERSION "1.2"
+#define SHERMAN_VERSION "1.3"
 #include "winabi.h"
 #include <stdint.h>
 #include <stdio.h>

@@ -109,8 +109,15 @@ void GoCodeMenuMouseMove(double fx, double fy);
 bool GoCodeMenuInput(int vk, bool down, bool repeat);
 bool MenuWheel(int code);                        // menu.cpp: REMAP CONTROLS waiting for a key takes the wheel
 static void HoldPointer(bool looking);
+// The game is not the active window (ALT+TAB in a mission, not paused): the mouse is the desktop's.
+// The game keeps running and keeps putting the pointer back in the middle for mouse-look; the real
+// pointer is left alone then, and the mouse's movement doesn't turn the view.
+static bool GameInactive() { return g_hwnd && plat::WindowForeground() != g_hwnd; }
 static void UpdateVirtual(POINT realScreen) {
     static bool wasLooking = false;
+    if (GameInactive() && (GoCodeMenuOpen() || (MouseLookActive() && g_cfg.mouseLookRaw))) {
+        s_rawX = s_rawY = 0; s_lastReal = realScreen; s_haveReal = true;   // (no movement while away)
+    }
     if (GoCodeMenuOpen()) {
         // the GOCODE MENU's pointer (the game's view stays where it is)
         double dx, dy;
@@ -182,6 +189,22 @@ static BOOL WINAPI Hook_GetCursorPos(LPPOINT p) {
     if (!Real_GetCursorPos(&real)) return FALSE;
     if (!g_hwnd) { *p = real; return TRUE; }
     if (PadSoloDialog() && s_centreX >= 0) { p->x = s_centreX; p->y = s_centreY; return TRUE; }   // (the view stays still behind it: gamepad.cpp)
+    static bool away = false;
+    if (GameInactive() && MouseLookActive() && !GoCodeMenuOpen() && s_centreX >= 0) {
+        // (away from the game in a mission: the view stays still; see GameInactive)
+        UpdateVirtual(real);
+        away = true;
+        p->x = s_centreX; p->y = s_centreY; return TRUE;
+    }
+    if (away) {
+        // (back: wherever the pointer is now is not a movement; the game puts it back in the middle)
+        away = false;
+        if (MouseLookActive() && !GoCodeMenuOpen() && s_centreX >= 0) {
+            s_rawX = s_rawY = 0; s_lastReal = real; s_haveReal = true;
+            s_vx = s_centreX; s_vy = s_centreY;
+            p->x = s_centreX; p->y = s_centreY; return TRUE;
+        }
+    }
     UpdateVirtual(real);
     p->x = (LONG)floor(s_vx + 0.5);
     p->y = (LONG)floor(s_vy + 0.5);
@@ -201,6 +224,11 @@ static BOOL WINAPI Hook_SetCursorPos(int x, int y) {
     // keep any sub-pixel remainder so slow mouse movement isn't lost
     double fx = s_vx - floor(s_vx + 0.5), fy = s_vy - floor(s_vy + 0.5);
     s_vx = x + fx; s_vy = y + fy;
+    if (GameInactive()) {
+        // (away from the game: the pointer stays where the player has it; see GameInactive)
+        POINT real; if (Real_GetCursorPos(&real)) { s_lastReal = real; s_haveReal = true; }
+        return TRUE;
+    }
     double cx, cy; GameToClient(x, y, cx, cy);
     POINT c = { (LONG)cx, (LONG)cy };
     Real_ClientToScreen(g_hwnd, &c);
@@ -439,8 +467,80 @@ void PadNoteClick();
 bool GfxMenuKey(int vk, bool down, bool repeat, bool mouse); bool GfxMenuOpen();   // menu.cpp: the in-game advanced menu (F9)
 static bool s_gfxAteKey = false;               // a key the in-game advanced menu took: its WM_CHAR is the menu's too
 static bool s_gfxDown[256] = {};               // keys the in-game advanced menu took going down: their release is its too
+#ifdef _WIN32
+// Keys and mouse buttons the game has been given down and not yet up. A key let go of while
+// another window is active (ALT+TAB with a key held, ALT+TAB itself: the Alt key) never reaches the
+// game, which then kept the action held (crouch stuck); when the game stops being the active window,
+// each is let go of, by the same route as the player letting go.
+namespace sdlw { extern bool g_on; }   // (platform_sdl_window.cpp: Sherman's SDL window is in use)
+static LPARAM s_keyDownLp[256];                  // (0: not down)
+static uint8_t s_buttonsDown = 0;                // (1 left, 2 right, 4 middle, 8 button 4, 16 button 5)
+static void NoteHeldInput(UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: s_keyDownLp[wp & 0xff] = lp | 1; break;
+    case WM_KEYUP: case WM_SYSKEYUP: s_keyDownLp[wp & 0xff] = 0; break;
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: s_buttonsDown |= 1; break;
+    case WM_LBUTTONUP: s_buttonsDown &= ~1; break;
+    case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: s_buttonsDown |= 2; break;
+    case WM_RBUTTONUP: s_buttonsDown &= ~2; break;
+    case WM_MBUTTONDOWN: case WM_MBUTTONDBLCLK: s_buttonsDown |= 4; break;
+    case WM_MBUTTONUP: s_buttonsDown &= ~4; break;
+    case WM_XBUTTONDOWN: case 0x020D /* WM_XBUTTONDBLCLK */: s_buttonsDown |= HIWORD(wp) == XBUTTON2 ? 16 : 8; break;
+    case WM_XBUTTONUP: s_buttonsDown &= ~(HIWORD(wp) == XBUTTON2 ? 16 : 8); break;
+    }
+}
+static void ReleaseHeldInput(HWND h) {
+    int n = 0;
+    for (int vk = 0; vk < 256; vk++) {
+        LPARAM d = s_keyDownLp[vk];
+        if (!d) continue;
+        s_keyDownLp[vk] = 0;
+        LPARAM up = (d & 0x01FF0000) | 1 | (LPARAM)0xC0000000;   // (the key's scan code and extended bit)
+        plat::WindowPost(h, (vk == VK_MENU || vk == VK_F10) ? WM_SYSKEYUP : WM_KEYUP, (WPARAM)vk, up);
+        n++;
+    }
+    if (s_buttonsDown) {
+        POINT c = {}; ClientOfPointer(c);
+        LPARAM at = MAKELPARAM((WORD)(short)c.x, (WORD)(short)c.y);
+        if (s_buttonsDown & 1) plat::WindowPost(h, WM_LBUTTONUP, 0, at);
+        if (s_buttonsDown & 2) plat::WindowPost(h, WM_RBUTTONUP, 0, at);
+        if (s_buttonsDown & 4) plat::WindowPost(h, WM_MBUTTONUP, 0, at);
+        if (s_buttonsDown & 8) plat::WindowPost(h, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON1), at);
+        if (s_buttonsDown & 16) plat::WindowPost(h, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON2), at);
+        for (uint8_t b = s_buttonsDown; b; b &= b - 1) n++;
+        s_buttonsDown = 0;
+    }
+    if (n) Log("input: the game stopped being the active window: %d held key(s)/button(s) let go of", n);
+}
+#endif
+
 static LRESULT CALLBACK GameWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     NoteInputMessage(msg, lp);
+#ifdef _WIN32
+    NoteHeldInput(msg, wp, lp);
+    // (Windows' own window: SDL's lets go of its held keys itself when it loses focus)
+    if (!sdlw::g_on && ((msg == WM_ACTIVATEAPP && !wp) || (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE) || msg == WM_KILLFOCUS))
+        ReleaseHeldInput(h);
+#endif
+#ifdef _WIN32
+    // Windows' pointer over the picture: the game never shows it (Sherman and the game draw their
+    // own). The game takes its window's pointer away once, at the start, and leaves the window
+    // without one; Windows then keeps whatever pointer was shown last as the mouse comes back over
+    // it, so after ALT+TAB (or from the window's frame) the desktop's arrow would stay on screen.
+    // Over the picture it is hidden whenever the window is the active one; over an inactive
+    // window, the arrow, to click it back.
+    if (msg == WM_SETCURSOR && (HWND)wp == h && LOWORD(lp) == HTCLIENT) {
+        plat::SetPointerShape(plat::WindowForeground() == h ? nullptr : plat::CursorLoad(nullptr, IDC_ARROW));
+        return TRUE;
+    }
+    if ((msg == WM_ACTIVATE && LOWORD(wp) != WA_INACTIVE) || (msg == WM_ACTIVATEAPP && wp)) {
+        // (back to the game: hidden at once, without waiting for the mouse to move)
+        POINT p = {}; RECT cr = {};
+        if (Real_GetCursorPos(&p) && Real_ScreenToClient(h, &p) && Real_GetClientRect(h, &cr) &&
+            p.x >= cr.left && p.x < cr.right && p.y >= cr.top && p.y < cr.bottom)
+            plat::SetPointerShape(nullptr);
+    }
+#endif
     // the in-game advanced menu (F9, or its key set on REMAP CONTROLS): its key, and every key pressed
     // while it is open (a key let go goes to the game as ever, so that nothing held when it
     // opened stays held)

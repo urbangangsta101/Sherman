@@ -1,4 +1,4 @@
-SHERMAN - version 1.2
+SHERMAN - version 1.3
 Rainbow Six (1998) v1.04 for modern Windows and SteamOS
 =====================================================
 
@@ -12,7 +12,7 @@ be for you.
 
 INSTALL
 -------
-1. Run Sherman-v1.2-Windows-x86.exe (the setup).
+1. Run Sherman-v1.3-Windows-x86.exe (the setup).
 2. Rainbow Six folder: your "Tom Clancy's Rainbow Six" folder (the one with RainbowSix.exe,
    v1.04, unprotected, such as the one in the GOG version of the game; the SafeDisc-protected
    RainbowSix.exe installed by the official v1.04 patch cannot be used, nor the v1.00
@@ -58,23 +58,23 @@ The setup copies: the data folder (of data\save only dummy.sav, and the saved ca
 migrating); the music folder (if there is no music, an empty music folder with a note saying
 what to put there); Constants.txt into the new data folder.
 
-(Without the window: Sherman-v1.2-Windows-x86.exe --source <folder> --dest <folder> [--migrate]
+(Without the window: Sherman-v1.3-Windows-x86.exe --source <folder> --dest <folder> [--migrate]
 [--plans] [--eaglewatch [<CD folder, or disc image>]] [--ewmigrate] [--ewplans] [--language english|french|german].
 --source can also be the GOG installer.)
 
 
 LINUX AND STEAMOS
 -----------------
-Sherman-v1.2-Linux-x86.AppImage is Sherman's setup for Linux and SteamOS (on a Steam Deck: in
+Sherman-v1.3-Linux-x86.AppImage is Sherman's setup for Linux and SteamOS (on a Steam Deck: in
 Desktop Mode). It works as the Windows setup does: choose your Rainbow Six folder (or the GOG
 installer), and Eagle Watch if you have it, and click Build. It builds Sherman for Linux itself:
 no Wine or Proton, the game's code runs directly, with SDL3 for the window, input, controllers
 and sound, OpenGL for the picture and Sherman's own text drawing.
 1. Make the AppImage runnable (in Dolphin: right-click > Properties > Permissions > "Is
-   executable"; or chmod +x Sherman-v1.2-Linux-x86.AppImage) and open it.
+   executable"; or chmod +x Sherman-v1.3-Linux-x86.AppImage) and open it.
 2. Install Sherman in: ~/.local/share/Sherman is suggested (made when you click Build). The
    rest is as in INSTALL above (the folder choosers are your desktop's own). Without the window:
-   Sherman-v1.2-Linux-x86.AppImage --source <folder> --dest <folder> and the same options as
+   Sherman-v1.3-Linux-x86.AppImage --source <folder> --dest <folder> and the same options as
    the Windows setup.
 3. Run Sherman in the new folder, or open "Rainbow Six.desktop" there ("Eagle Watch.desktop",
    or Sherman -missionpack, for the mission pack). On SteamOS add Sherman to Steam as a
@@ -90,6 +90,17 @@ a folder the Windows setup made (beside its Sherman.exe), taking the game from S
 On a Steam Deck, Steam's on-screen keyboard opens by itself only for naming a campaign and for
 SAVE PLAN; the multiplayer screens' boxes (address, port, name, chat) are left to a keyboard, or
 to Steam's keyboard opened by hand (STEAM + X).
+
+
+NEW IN SHERMAN 1.3
+------------------
+Fixes for switching to another window (ALT+TAB) and back:
+- Windows' mouse pointer no longer stays on screen over the game afterwards (in missions and on
+  the planning map).
+- During a mission the pointer is no longer held in the middle of the screen while you are in
+  the other window, and the view no longer jumps when you come back.
+- Keys held down as you switch away are let go of (on Windows): the character no longer stays
+  crouched, or stuck in any other held action, afterwards.
 
 
 NEW IN SHERMAN 1.2
@@ -167,6 +178,8 @@ WHAT SHERMAN DOES
   wheel down) each go back to the weapon or item chosen last, then on to the other one. NEXT
   WEAPON/ITEM and PREVIOUS WEAPON/ITEM go through every slot in turn (1, 2, 3, 4 ...); they have
   no key until one is set.
+- Switching to another window (ALT+TAB) and back leaves the game as it was: no mouse pointer
+  left over it, no jump in the view, and no key left held down.
 - No registry use: all game options are stored in Sherman.ini in the Sherman folder, with
   folder paths stored relative to it, so the folder can be moved or copied anywhere.
 - Works without the Voxware voice DLL (multiplayer voice compression is simply off if it is
@@ -215,7 +228,7 @@ French, LIESMICH.txt in German).
   corrections to it are welcome on the project's page.
 - The setup and TextureTool are in your computer's language (English for any language other
   than French or German). The setup can be told which: --ui-language english, french or german
-  (on Windows: Sherman-v1.2-Windows-x86.exe --ui-language french, from a command prompt).
+  (on Windows: Sherman-v1.3-Windows-x86.exe --ui-language french, from a command prompt).
 - To change a translation of the menus, make a folder lang in the Sherman folder and in it a
   text file (UTF-8) named french.txt or german.txt, with one line for each text to change:
   the English text, " = ", then your own (for example: HUD SCALE = TAILLE HUD). Its lines are

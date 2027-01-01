@@ -29,9 +29,9 @@ testing. If you don't like the idea of a program written with AI, Sherman may no
 
 | | |
 |---|---|
-| **Windows 10/11** | [Sherman-v1.2-Windows-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.2/Sherman-v1.2-Windows-x86.zip) (setup, TextureTool and readme) |
-| **Linux / SteamOS** | [Sherman-v1.2-Linux-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.2/Sherman-v1.2-Linux-x86.zip) (the setup and TextureTool, AppImages, and readme) |
-| **Source code** | [Sherman-v1.2-source.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.2/Sherman-v1.2-source.zip) (also this repository) |
+| **Windows 10/11** | [Sherman-v1.3-Windows-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.3/Sherman-v1.3-Windows-x86.zip) (setup, TextureTool and readme) |
+| **Linux / SteamOS** | [Sherman-v1.3-Linux-x86.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.3/Sherman-v1.3-Linux-x86.zip) (the setup and TextureTool, AppImages, and readme) |
+| **Source code** | [Sherman-v1.3-source.zip](https://github.com/urbangangsta101/Sherman/releases/download/v1.3/Sherman-v1.3-source.zip) (also this repository) |
 
 All releases: [Releases](https://github.com/urbangangsta101/Sherman/releases)
 
@@ -87,6 +87,8 @@ Red Storm Entertainment.
   them on the mouse wheel), and the mouse wheel and buttons 4 and 5 can be any action's key.
 - **Settings in one place.** An ADVANCED page on the Options screen, and Sherman.ini in the Sherman folder
   (no registry), so the folder can be moved or copied anywhere.
+- **Clean window switching.** ALT+TAB away and back without a mouse pointer left over the game, a jump in the view
+  or a key left held down.
 - **Sound and films.** Sherman has its own sound mixer, with surround sound on 4, 5.1 and 7.1 speakers, a CD-music
   player and a film player (FFmpeg). Multiplayer voice compression works on today's installs.
 - **Multiplayer.** Join by address on a local network or the internet, with Windows, Linux and the Steam Deck
@@ -98,7 +100,7 @@ Red Storm Entertainment.
 
 ## Installing
 
-**Windows:** unzip, run `Sherman-v1.2-Windows-x86.exe`, choose your Rainbow Six folder (or the GOG
+**Windows:** unzip, run `Sherman-v1.3-Windows-x86.exe`, choose your Rainbow Six folder (or the GOG
 installer) and click **Build**. Then run `Sherman.exe` in the new folder.
 
 **Linux / SteamOS** (on a Steam Deck, in Desktop Mode): unzip, make the AppImage executable, open it, and do the same. Run
